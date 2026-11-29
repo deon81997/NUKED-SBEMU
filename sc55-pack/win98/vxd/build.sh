@@ -8,7 +8,7 @@ export WATCOM=/home/claude/ow PATH=/home/claude/ow/binl64:$PATH INCLUDE=/home/cl
 J=/home/claude/jwasm-src/build/GccUnixR/jwasm
 $J -q -c -W2 -Fo sc55w.o sc55w.asm
 BID=$(( $(cat .devbuild 2>/dev/null || echo 0) + 1 ))
-wcc386 -q -zl -s -ox -mf -bt=windows -ecc -wx -dBUILD_ID=$BID -fo=sbcore.obj sbcore.c
+wcc386 -q -zl -s -ox -mf -bt=windows -ecc -wx -dBUILD_ID=$BID $WCCX -fo=sbcore.obj sbcore.c
 wlink @sc55w.lnk
 if [ -n "$DEV" ]; then
     n=$(( $(cat .devbuild 2>/dev/null || echo 0) + 1 )); echo $n > .devbuild

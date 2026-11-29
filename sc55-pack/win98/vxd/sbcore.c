@@ -69,6 +69,9 @@ static void trace(u32 code, u32 a, u32 b)
 }
 
 /* serial debug link (dbg98.c, #included below the DSP code): what the trap code uses before that */
+#ifdef DIAG_FS
+static u32 c_dmafs;                 /* full-scale negative PCM frames (empty-memory reads) */
+#endif
 static u32 dbg_level, c_sb, c_mpu, c_opl, c_joy, c_virq, c_ack, c_midi, c_dmab;
 static void dbg(char kind, const char *f, ...);
 static void dbg_frame(int idx);
@@ -326,10 +329,16 @@ static u32 clamp_count(int idx, u32 c)
     return ((c - 1) & 0xFFFFUL) + 1;
 }
 
-static void dma_push(int idx)
+/* beta.134-w98.1: what we last put into VDMAD per channel. A "channel changed" callback that reads back exactly
+ * this was a mask/mode write (HMI SOS masks/unmasks from its IRQ handler): our own position, not a new buffer. */
+static u32 dma_pushed_addr[2], dma_pushed_count[2];
+static u32 c_dmakeep;               /* such callbacks (base kept; dbg98.c F line keep=) */
+static void dma_set(int idx, u32 vm)
 {
-    vxd_dma_set(idx, owner_vm, dmach[idx].addr, vdmad_count(idx, dmach[idx].count), dmach[idx].mode);
+    dma_pushed_addr[idx] = dmach[idx].addr; dma_pushed_count[idx] = clamp_count(idx, vdmad_count(idx, dmach[idx].count));
+    vxd_dma_set(idx, vm, dmach[idx].addr, vdmad_count(idx, dmach[idx].count), dmach[idx].mode);
 }
+static void dma_push(int idx) { dma_set(idx, owner_vm); }
 
 static u8  irq_status;      /* mixer 82h bit0 = 8-bit, bit1 = 16-bit */
 static u8  irq_line;
@@ -525,6 +534,9 @@ static void convert(const u8 *p, u32 n)
                     if (!xf.sign) { l = (s16)(l ^ 0x8000); r = (s16)(r ^ 0x8000); }
                 }
                 if (mute) l = r = 0;
+#ifdef DIAG_FS
+                if (l == -32768 || r == -32768) c_dmafs++;   /* test builds only (build.sh WCCX=-dDIAG_FS): F line fs= */
+#endif
                 pcm_frame(l, r);
             }
         }
@@ -643,7 +655,17 @@ static u32 xf_pull(u32 n)
         if (xf.record) mset((void *)dmach[idx].addr, xf.bits == 16 ? 0 : 0x80, k);
         else convert((const u8 *)dmach[idx].addr, k);
         dmach[idx].addr += k; dmach[idx].count -= k; got += k;
-        if (dmach[idx].count == 0 && !(dmach[idx].mode & DMA_AUTOINIT)) dmach[idx].mode |= DMA_MASKED;
+        if (dmach[idx].count == 0) {
+            if (!(dmach[idx].mode & DMA_AUTOINIT)) dmach[idx].mode |= DMA_MASKED;
+            else if (dmach[idx].base_count) {
+                /* beta.134-w98.1 (from beta.134-awe.2): an 8237 reloads at terminal count, not at the next byte.
+                 * Lazily, the IRQ handler saw the address at the buffer's END; HMI SOS (Descent) then rewrites only
+                 * the count register, VDMAD reported that end address and it became the new base: +4 KB per IRQ
+                 * race, reads ran past the buffer into zeroed memory = full-scale DC + loud static. */
+                dmach[idx].addr = dmach[idx].base_addr;
+                dmach[idx].count = dmach[idx].base_count;
+            }
+        }
         if (sh) sh->dma_bytes += k;
     }
     if (got) dma_push(idx);
@@ -696,7 +718,7 @@ void __cdecl sc_dma_changed(int idx, u32 vm, u32 why)
         if (sh) sh->debug[11 + (dmach[idx].valid ? 0 : 1)]++;
         trace(11, dmach[idx].valid, BUILD_ID);
         if (dmach[idx].valid) {
-            vxd_dma_set(idx, vm, dmach[idx].addr, vdmad_count(idx, dmach[idx].count), dmach[idx].mode);
+            dma_set(idx, vm);
             if (idx && vxd_dma_get(idx, vm, &addr, &count, &mode) && sh) { sh->debug[13] = count; sh->debug[14] = mode; sh->debug[15] = dmach[idx].count; }
             if (idx && vxd_dma_get(idx, vm, &addr, &count, &mode))
                 trace(10, dmach[idx].count | (dmach[idx].mode << 20), count | (mode << 20));
@@ -706,6 +728,14 @@ void __cdecl sc_dma_changed(int idx, u32 vm, u32 why)
     if (!vxd_dma_get(idx, vm, &addr, &count, &mode)) return;
     count = clamp_count(idx, count);
     trace(6, ((u32)idx << 8) | (mode & 0xFF), count);
+    /* beta.134-w98.1: a mask/mode write reads back our own position. A real 8237 keeps its base address/count
+     * until the program writes them; taking the position as the new base walked the buffer forward 4 KB per race. */
+    if (dmach[idx].valid && dmach[idx].base_count && (mode & DMA_AUTOINIT) &&
+        addr == dma_pushed_addr[idx] && count == dma_pushed_count[idx]) {
+        dmach[idx].mode = mode;
+        c_dmakeep++;
+        return;
+    }
     dmach[idx].addr = addr; dmach[idx].count = count; dmach[idx].mode = mode;
     dmach[idx].valid = 1;
     if (!(mode & DMA_MASKED)) {

@@ -1,6 +1,19 @@
-NUKED SB-EMU - REAL HARDWARE CHECKLIST (beta.134)
+NUKED SB-EMU - REAL HARDWARE CHECKLIST (beta.134-w98.1)
 Things an emulator cannot confirm. Tick each one; for any failure keep
 C:\SC55\BUGREP.TXT (MENU > Tests > Bug report) and CRASH.TXT if there is one.
+
+[ ] beta.134-w98.1 Descent loud static (Windows 98 DOS box), D810 first:
+    1. SC55W /VER: SC55W.VXD says beta.134-w98.1 (the EXEs and
+       SC55MIDI.DRV stay beta.134: only the VxD changed).
+    2. Descent in a DOS box, sound effects = Sound Blaster, music = General
+       MIDI / MPU-401 (as before). Play 5 minutes, fire a lot: no jump to
+       full volume, no static. beta.134 did it here after ~30 s.
+    3. Same with /DBG on and DBGLOG on the main PC, level 2 (Settings >
+       Debug): the F lines' "dmaN=" address (N = your DMA) must stay the
+       same all game (beta.134 moved it up 1000h at a time). Send the log.
+    4. Quick check: Duke 3D with SB effects + MIDI music, 5 minutes, and
+       one other game with digital sound (Doom, Tyrian): sounds as before.
+    Send: pass/fail per step, which PC, the dbg log.
 
 [ ] beta.134 Munt 2.8.6 (MT-32 / CM-32L), D810 AND P5PE-VM, plain SC55.BAT boot:
     1. SETTINGS: MIDI synth = MT-32 (or SC55 /VMT32:MT32). Play an MT-32 game
