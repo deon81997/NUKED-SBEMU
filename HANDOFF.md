@@ -1,3 +1,24 @@
+## beta.134-w98.1 (2026-11-29, Win98 session): Descent loud static in a Win98 DOS box FIXED (RELEASED, tag v1.0.0-beta.134-w98.1-usb)
+- Port of NUKED-SBEMU-AWE beta.134-awe.2 (main 6de414b) to win98/vxd/sbcore.c. MUXED had the same lazy auto-init
+  reload (xf_pull reloaded on the NEXT byte, so at the IRQ the channel sat at the buffer end; HMI rewrites the count in its
+  IRQ handler, sc_dma_changed took the read-back end address as the new base -> +1000h per race, reads into zeroed
+  memory = full-scale DC). Reproduces WITHOUT AWE32 here (SB Pro digital + MPU, no SC-55 ROMs).
+- Fix: xf_pull reloads addr/count from base at terminal count; dma_set() records what we pushed (dma_pushed_*),
+  sc_dma_changed keeps the base when VDMAD reads back exactly that (c_dmakeep, F line keep=); dbgtest.c c_dmakeep stub.
+  Test-only counter: vxd/build.sh WCCX=-dDIAG_FS -> F line "fs=" = full-scale PCM frames (release build has none).
+- Rig: testrig/w98dbg/hmi98.sh + desckeys.sh + HMIMPU.COM ported from AWE (no AWE ROM/INI; SC55W.LOG -> /tmp/w98dbg).
+  QEMU acpi desc PLAY=180 DBGL=2 RUNS=1, DIAG_FS VXDs: old 26 bases (1BA60..34A60), fs>0 in 8064/8366 F windows;
+  new 1 base (1AA60, count 1000 at the IRQ), fs>0 0/8345, keep=0. Both: done=NO (Descent quit does not return, rig
+  quirk, same on old), SC55W.LOG 0 error lines (MUXED's log has no PCM stats; fs= is the full-scale check).
+- dbgtest + routetest PASS; dmatest/mputest do not exist on MUXED (dma98.c / mpu98.c are AWE-only). 86Box PII-450
+  cpu86.sh (TRAPB 24E x3, 301 x3): old 141 141 141 147 147 147 = new 141 141 141 147 147 147.
+- Zip = beta.134 zip + win98/tools/rezipvxd.py (SC55W.VXD, HWTEST.TXT, SOURCE.ZIP win98 members); DOS SBEMU.EXE and
+  every other Win98 binary byte-identical (VERSION 1.0.0-beta.134-w98.1-usb: only the VxD says w98.1 in /VER).
+- Next: 1) HWTEST top item on the D810 (Descent 5 min, level-2 dbg log, dmaN= steady); 2) wiki Changelog row via priavte
+  wiki/src; 3) AWE line: nothing to take back (same fix already there).
+- Test downloads: OW snapshot (/tmp/dl/ow -> /home/claude/ow), JWasm git (/tmp/dl/jwasm), apt gcc-multilib mtools qemu
+  arj zstd xvfb openbox xdotool Qt5 libs, pyserial; stores w98qi-qemu, 86rig, w98qi-86box; testgames/desc14sw.exe.
+
 ## beta.134 (2026-11-27, DOS + Win98 session): Munt libmt32emu 2.8.6 (RELEASED, tag v1.0.0-beta.134-usb); JEMM 5.87 SKIPPED
 - Munt 2.8.5 -> 2.8.6 (tag libmt32emu_2_8_6 = 91d2205): sc55-pack/third_party/mt32emu = upstream src unchanged, config.h
   2.8.6; makefile MT32EMU_WITH_STD_SNPRINTF -> MT32EMU_WITH_SNPRINTF + MT32EMU_WITH_EXP2F + -include
