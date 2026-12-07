@@ -130,6 +130,7 @@ SC-55 ROM set instead of the mkII. While nothing plays it rests, at about **0.25
 | "IRQ n / DMA n could not be taken over" | choose another IRQ (5, 7, 9 or 10) or DMA, and set the game to match |
 | "Cannot open the sound output" | the Windows sound driver is missing or busy: check Control Panel > Sounds |
 | No MIDI in a Windows program | SC55W.EXE must be running (tray icon), and the program must use "NUKED SB-EMU" (Control Panel > Multimedia > MIDI) |
+| Loud static in Descent (or another HMI game) in a DOS box after a while of sound effects | fixed in beta.134-w98.1: `SC55W.VXD` reloads the DMA buffer at its end like a real 8237, so the buffer no longer creeps up. Update |
 | Sound breaks up or comes in bursts | raise `BufferMs` or lower the sample rate; `BufferAuto=1` (the default) handles full-screen games |
 | Windows froze while it was starting | the next start skips the step that hung and tells you which one it was (`SC55W.INI [State] Step=`). Start SC55W.EXE by hand and send `SC55W.LOG` |
 | Which version is this? | `SC55W.EXE /VER` and `VERSIONS.TXT`. DOS `BUGREP` copies both logs into `BUGREP.TXT` (see [[Troubleshooting]]) |

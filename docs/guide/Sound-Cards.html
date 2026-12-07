@@ -237,6 +237,7 @@ Not sure what's in your PC? Boot DOS and run <code>C:\SC55\SBEMU.EXE /SCL</code>
 </tbody>
 </table></div>
 <p>Games see a Sound Blaster 1.x, 2.0, Pro, Pro 2 or 16 (8- and 16-bit DMA, high-speed modes, Creative ADPCM) on port 220 / 240, IRQ 5 / 7 / 9. If your sound chip already sits on the IRQ you picked, SBEMU takes a free one instead of giving up.</p>
+<p>Since beta.133 the SB16 mixer has the real card's <strong>2 dB volume steps</strong>, so a game that turns the volume down a little no longer goes silent, and SB Pro volume writes move the SB16 sliders too, like a real CT1745. The <strong>PC speaker</strong> is mixed into the output (<code>/PCS:0</code> = off; it costs no CPU while the speaker is quiet). On a CPU <strong>without an FPU</strong>, digital sound still plays; FM, the MIDI synths and the PC speaker switch off (<code>SET SBEMU_FPU=0</code> or <code>1</code> overrides the detection).</p>
 <p>The <strong>AC'97 clock check</strong> line at start says whether the codec's real clock was measured and corrected.
 Windows 98 switching the chip off on its way to MS-DOS mode (the D810) is handled: SBEMU asks the PCI BIOS for the IRQ again and switches the chip and its amplifier back on.</p>
 <h2 id="spdif-audigy-digital-out">S/PDIF (Audigy digital out) <img src="../90s/new.gif" alt="*"></h2>
@@ -263,13 +264,15 @@ Windows 98 switching the chip off on its way to MS-DOS mode (the D810) is handle
 </tr>
 <tr>
 <td><code>/SPDIFINV:1</code></td>
-<td>the jack's analog/digital switch the other way round (try it when <code>/SPDIF:1</code> gives no lock)</td>
+<td>the jack's analog/digital switch the other way round (try it when <code>/SPDIF:1</code> gives no lock); on the Audigy 2 ZS: keep the speakers and send S/PDIF to the Live!Drive / front-panel digital out</td>
 </tr>
 </tbody>
 </table></div>
 <ul>
 <li>The signal is on the jack's <strong>tip</strong>: with a 3.5 mm stereo-to-2x RCA cable the <strong>white (left) RCA plug</strong> goes to the receiver's coaxial input.</li>
 <li>The S/PDIF stream is always <strong>48 kHz</strong>. On a loaded SBEMU, <code>SBEMU /SPDIF:x</code> switches at once.</li>
+<li>Since beta.131 the front and rear <strong>speakers keep playing</strong> next to the receiver with <code>/SPDIF:1</code> (before, switching the jack also muted the analog outputs). <code>SBDIAG SPDIF</code> shows "analog outputs (front / rear): on".</li>
+<li><strong>Audigy 2 ZS</strong> (SB0350 / SB0353 / SB0360, since beta.132): its rear "Line Out 3" mini-jack is switched with a different bit pair, and only with the analog outputs off, like Creative's "Digital Output Only". So <code>/SPDIF:1</code> and <code>/SPDIF:ONLY</code> put S/PDIF on the mini-jack with the speakers quiet; <code>/SPDIF:1 /SPDIFINV:1</code> keeps the speakers and sends S/PDIF to the Live!Drive / front-panel digital out.</li>
 <li>Audigy 2 Value / Audigy 4 have their own digital out.</li>
 <li>Check with <code>SBDIAG SPDIF</code> (card, mode, jack) and <code>SBDIAG TONE</code> (1 kHz tone left, right, both).</li>
 <li>Xonar DG: S/PDIF is <code>/O:1</code>.</li>

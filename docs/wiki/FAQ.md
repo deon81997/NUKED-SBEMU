@@ -18,7 +18,8 @@ No, you bring your own dumps. They go in `C:\SC55\ROMS`, and they're found by co
 **Will it run on my PC?**
 For the Sound Blaster, FM and USB: any Pentium with a supported PCI sound chip ([[Sound Cards]]). For the SC-55: a
 Pentium Pro / II at the very least, and realistically around 1 GHz or more for the mk1. Settings > Automatic setup
-gives you the real answer for your PC.
+gives you the real answer for your PC. On a CPU without an FPU (since beta.133) the digital Sound Blaster still plays;
+FM, the MIDI synths and the PC speaker switch off.
 
 **What about Windows 98?**
 SBEMU itself runs in plain DOS, so use "Restart in MS-DOS mode" for it. `SETUP98.BAT` adds the Windows side

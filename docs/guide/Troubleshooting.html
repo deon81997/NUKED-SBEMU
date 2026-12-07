@@ -108,7 +108,23 @@ are <code>C:\SC55\WIN98\SC55W.LOG</code> and <code>VERSIONS.TXT</code> (<code>SC
 </tr>
 <tr>
 <td>No digital lock on the Audigy's S/PDIF</td>
-<td>the white RCA plug goes to the coaxial input. Try <code>SBEMU /SPDIFINV:1</code>, then check with <code>SBDIAG SPDIF</code></td>
+<td>the white RCA plug goes to the coaxial input. Try <code>SBEMU /SPDIFINV:1</code>, then check with <code>SBDIAG SPDIF</code>. Audigy 2 ZS: S/PDIF works since beta.132 (see <a href="Sound-Cards.html">Sound Cards</a>)</td>
+</tr>
+<tr>
+<td>Speakers go quiet with <code>/SPDIF:1</code> on an Audigy</td>
+<td>fixed in beta.131: only the jack switches now. On the Audigy 2 ZS the speakers are meant to be quiet with <code>/SPDIF:1</code>; use <code>/SPDIF:1 /SPDIFINV:1</code> to keep them</td>
+</tr>
+<tr>
+<td>Hiss on the digital out of a Yamaha YMF7x4 card</td>
+<td>fixed in beta.133 (the microphone stays muted, the analog inputs no longer leak in)</td>
+</tr>
+<tr>
+<td>A game turns the volume down a little and goes silent</td>
+<td>fixed in beta.133: the SB16 mixer has the real card's 2 dB steps now</td>
+</tr>
+<tr>
+<td>Beeps from the speakers you don't want</td>
+<td>that's the PC speaker emulation: <code>/PCS:0</code> turns it off</td>
 </tr>
 </tbody>
 </table></div>
@@ -144,6 +160,10 @@ are <code>C:\SC55\WIN98\SC55W.LOG</code> and <code>VERSIONS.TXT</code> (<code>SC
 <tr>
 <td>Wrong notes on a real SC-55 through a USB cable</td>
 <td>fixed in beta.122 (pacing at the cable's 31250 baud, plus the MPU busy bit). Update; if it still happens, <code>SC55 /MIDICAP:1</code> and <code>SBDIAG MIDICAP</code> make a report</td>
+</tr>
+<tr>
+<td>Creative ADPCM sound crashes at the start of a sample</td>
+<td>fixed in beta.133</td>
 </tr>
 <tr>
 <td>One of a game's DSP commands garbles all the sound after it</td>

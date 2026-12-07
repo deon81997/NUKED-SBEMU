@@ -249,6 +249,10 @@ SC-55 ROM set instead of the mkII. While nothing plays it rests, at about <stron
 <td>SC55W.EXE must be running (tray icon), and the program must use "NUKED SB-EMU" (Control Panel &gt; Multimedia &gt; MIDI)</td>
 </tr>
 <tr>
+<td>Loud static in Descent (or another HMI game) in a DOS box after a while of sound effects</td>
+<td>fixed in beta.134-w98.1: <code>SC55W.VXD</code> reloads the DMA buffer at its end like a real 8237, so the buffer no longer creeps up. Update</td>
+</tr>
+<tr>
 <td>Sound breaks up or comes in bursts</td>
 <td>raise <code>BufferMs</code> or lower the sample rate; <code>BufferAuto=1</code> (the default) handles full-screen games</td>
 </tr>

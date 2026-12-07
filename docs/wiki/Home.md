@@ -28,13 +28,15 @@ in plain DOS, a menu (in 3D if you like) and a MIDI player.
 
 > <img src="https://raw.githubusercontent.com/deon81997/NUKED-SBEMU/main/docs/90s/new.gif" alt="*"> **Looking for an AWE32 / AWE64?** That lives in its own edition, [NUKED-SBEMU-AWE](https://github.com/deon81997/NUKED-SBEMU-AWE): the same pack plus an emulated EMU8000 at 620h.
 
-## Newest version: beta.130-w98.10
+## Newest version: beta.134-w98.1
 
-<a href="https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.130-w98.10-usb"><img src="https://raw.githubusercontent.com/deon81997/NUKED-SBEMU/main/docs/90s/btn-download.gif" alt="Download"></a> **[NUKED-SB-EMU-1.0.0-beta.130-w98.10-usb.zip](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.130-w98.10-usb)** holds the DOS pack and the Windows 98 part. Every change is listed in the [[Changelog]].
+<a href="https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.134-w98.1-usb"><img src="https://raw.githubusercontent.com/deon81997/NUKED-SBEMU/main/docs/90s/btn-download.gif" alt="Download"></a> **[NUKED-SB-EMU-1.0.0-beta.134-w98.1-usb.zip](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.134-w98.1-usb)** holds the DOS pack and the Windows 98 part. Every change is listed in the [[Changelog]].
 
-`beta.130-w98.10` is the DOS **beta.130** pack, with the Windows 98 part brought up to the same level: the tray's
-"MIDI to" switch, `SC55W /MOUT`, `/VER`, MPU-401 intelligent mode, the SC-55 low-pass and the pad key filters. It also
-brings the serial debug link to Windows 98 (`SC55W /DBG:COM1`), and it costs nothing even while it's switched on.
+`beta.134-w98.1` is the DOS **beta.134** pack plus a Windows 98 fix: Descent in a Windows 98 DOS box no longer jumps to
+loud static after a while (`SC55W.VXD` now reloads the DMA buffer like a real 8237 chip). DOS beta.134 brings Munt 2.8.6,
+so the MT-32 / CM-32L needs less CPU, and beta.131 to beta.133 brought the Audigy speakers and S/PDIF playing together,
+S/PDIF on the Audigy 2 ZS, and a batch of fixes from upstream SBEMU (Creative ADPCM, Yamaha YMF hiss, the SB16 mixer's
+real 2 dB steps, `/PCS:0`, CPUs without an FPU).
 
 **Which one do I want?** [NUKED-SBEMU](https://github.com/deon81997/NUKED-SBEMU) is the main line (SC-55, MT-32 and
 General MIDI). [NUKED-SBEMU-AWE](https://github.com/deon81997/NUKED-SBEMU-AWE) is the same pack with an AWE32 /

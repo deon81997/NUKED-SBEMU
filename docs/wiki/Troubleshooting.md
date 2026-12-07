@@ -34,7 +34,11 @@ are `C:\SC55\WIN98\SC55W.LOG` and `VERSIONS.TXT` (`SC55W.EXE /VER`), and DOS `BU
 | No music, but sound effects work | the game must use General MIDI / MPU-401 at the port MENU shows (330), and the SC-55 needs your ROMs in `C:\SC55\ROMS` (or choose a SoundFont) |
 | SC-55 silent on a Pentium / MMX / K6 / Cyrix | the SC-55 and MT-32 need a Pentium Pro / II or newer, and SBEMU says so when it starts. The Sound Blaster, FM and USB still work |
 | A real-mode game has no sound | use `SC55JEM.BAT` (with JEMMEX in CONFIG.SYS), not SC55.BAT. For 16-bit games like Jazz Jackrabbit: `SC55J16.BAT` |
-| No digital lock on the Audigy's S/PDIF | the white RCA plug goes to the coaxial input. Try `SBEMU /SPDIFINV:1`, then check with `SBDIAG SPDIF` |
+| No digital lock on the Audigy's S/PDIF | the white RCA plug goes to the coaxial input. Try `SBEMU /SPDIFINV:1`, then check with `SBDIAG SPDIF`. Audigy 2 ZS: S/PDIF works since beta.132 (see [[Sound Cards]]) |
+| Speakers go quiet with `/SPDIF:1` on an Audigy | fixed in beta.131: only the jack switches now. On the Audigy 2 ZS the speakers are meant to be quiet with `/SPDIF:1`; use `/SPDIF:1 /SPDIFINV:1` to keep them |
+| Hiss on the digital out of a Yamaha YMF7x4 card | fixed in beta.133 (the microphone stays muted, the analog inputs no longer leak in) |
+| A game turns the volume down a little and goes silent | fixed in beta.133: the SB16 mixer has the real card's 2 dB steps now |
+| Beeps from the speakers you don't want | that's the PC speaker emulation: `/PCS:0` turns it off |
 
 ## Music too slow, stuttering, or wrong
 
@@ -46,6 +50,7 @@ are `C:\SC55\WIN98\SC55W.LOG` and `VERSIONS.TXT` (`SC55W.EXE /VER`), and DOS `BU
 | Faint whistles at 11 or 22 kHz | `/VSCLPF:1` (the default since beta.109) |
 | Stuck notes with a note limit | fixed long ago (beta.24): `/VSCVOICES` now releases the oldest note with a proper Note Off |
 | Wrong notes on a real SC-55 through a USB cable | fixed in beta.122 (pacing at the cable's 31250 baud, plus the MPU busy bit). Update; if it still happens, `SC55 /MIDICAP:1` and `SBDIAG MIDICAP` make a report |
+| Creative ADPCM sound crashes at the start of a sample | fixed in beta.133 |
 | One of a game's DSP commands garbles all the sound after it | fixed in beta.106 (unknown commands are skipped with the right length) |
 
 ## Freezes and crashes

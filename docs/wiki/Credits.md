@@ -25,7 +25,7 @@ test PCs, the docs and Port 220. My part was the ideas, the direction and the te
 | [Nuked-SC55](https://github.com/nukeykt/Nuked-SC55) | **nukeykt (Nuke.YKT)** | GPL-2.0+ |
 | Nuked-SC55 [backend fork](https://github.com/jcmoyer/Nuked-SC55) | **J.C. Moyer (jcmoyer)**: library backend, fast H8/532 VM, ROM detection by hash | GPL-2.0+ |
 | Nuked-SC55 research and help | John McMaster, org / ogamespec, Wohlstand, mattw, HardWareMan, giulioz, Cloudschatze, NikitaLita, Karmeck, Falcosoft, Michael Mouton | - |
-| [Munt](https://github.com/munt/munt) libmt32emu | **Dean Beeler, Jerome Fisher, Sergey V. Mikayev** and the Munt team | LGPL-2.1+ |
+| [Munt](https://github.com/munt/munt) libmt32emu 2.8.6 | **Dean Beeler, Jerome Fisher, Sergey V. Mikayev** and the Munt team | LGPL-2.1+ |
 | [Nuked-OPL3](https://github.com/nukeykt/Nuked-OPL3) / [Nuked-OPL3-fast](https://github.com/tgies/Nuked-OPL3-fast) | **nukeykt**; fast fork by **Tony Gies (tgies)** | LGPL-2.1+ |
 | DOSBox OPL (DBOPL) and PC speaker | **The DOSBox Team**; PC speaker port by [andersrodrig](https://github.com/andersrodrig) | GPL-2.0+ |
 | [TinySoundFont](https://github.com/schellingb/TinySoundFont) | **Bernhard Schelling**, after SFZero by Steve Folta | MIT |

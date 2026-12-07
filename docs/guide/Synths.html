@@ -78,7 +78,7 @@ that MPU-401 (<code>/P</code>) and hands the music to whichever synth you choose
 <td><code>/VSF:file.sf2</code></td>
 </tr>
 <tr>
-<td><strong>Roland MT-32 / CM-32L</strong> (Munt)</td>
+<td><strong>Roland MT-32 / CM-32L</strong> (Munt 2.8.6)</td>
 <td>your own MT-32 / CM-32L dumps</td>
 <td>lighter than the SC-55</td>
 <td><code>/VMT32:AUTO\|MT32\|CM32L</code></td>
@@ -152,6 +152,10 @@ SETTINGS &gt; MIDI synth &gt; "MT-32 emulation" or "CM-32L emulation", or use <c
 pick <strong>Roland MT-32</strong> (or LAPC-I / CM-32L) at port 330.</p>
 <p><code>AUTO</code> uses the MT-32 if its ROMs are there, and the CM-32L if not. <code>/VSCGAIN</code> and <code>/VMIDIVOL</code> set its volume too. Its
 20-character LCD shows up in MIDPLAY and in the Ctrl+Alt+F12 overlay.</p>
+<p>Since beta.134 it's <strong>Munt 2.8.6</strong> (in DOS and in the Windows 98 part). Munt now works out pitch, volume and filter only
+when they change, so on a Pentium II 450 a busy song needs 44% of real time instead of 49%. It sounds the same; the
+output is just no longer bit-identical to the old version (in a test the differences were as small as moving a note by
+1/32000 s).</p>
 <p>The MT-32 / CM-32L mode uses the same files as 86Box's ROM set, <a href="https://github.com/86box/roms">86box/roms</a> (folders
 <code>sound/mt32</code>, <code>sound/mt32_new</code>, <code>sound/cm32l</code>, <code>sound/cm32ln</code>). Copy one folder's control and PCM pair into
 <code>C:\SC55\ROMS</code>; <code>MT32_CONTROL.ROM</code>, <code>MT32_PCM.ROM</code> and <code>CM32L_*.ROM</code> are found by content as they are. <code>mt32</code> and

@@ -123,6 +123,13 @@ In batch files use <code>:</code> instead of <code>,</code> inside a value (<cod
 <td>fix the time constant to 11 / 22 / 44 kHz</td>
 </tr>
 <tr>
+<td>Sound Blaster</td>
+<td><code>/PCS</code></td>
+<td>0, 1</td>
+<td>1</td>
+<td>PC speaker emulation: beeps and tunes (ports 42h, 43h, 61h) through the sound card; 0 = the real speaker only</td>
+</tr>
+<tr>
 <td>Output</td>
 <td><code>/K</code></td>
 <td>rate</td>
@@ -148,7 +155,7 @@ In batch files use <code>:</code> instead of <code>,</code> inside a value (<cod
 <td><code>/SPDIFINV</code></td>
 <td>0, 1</td>
 <td>0</td>
-<td>Audigy jack's analog/digital switch the other way round</td>
+<td>Audigy jack's analog/digital switch the other way round; Audigy 2 ZS: S/PDIF to the Live!Drive / front panel, speakers stay on</td>
 </tr>
 <tr>
 <td>Volume</td>
@@ -372,7 +379,7 @@ In batch files use <code>:</code> instead of <code>,</code> inside a value (<cod
 <td><code>/VMT32</code></td>
 <td>AUTO, MT32, CM32L</td>
 <td>-</td>
-<td>play the MPU-401 with Munt instead of the SC-55</td>
+<td>play the MPU-401 with Munt 2.8.6 instead of the SC-55</td>
 </tr>
 <tr>
 <td>CD</td>
@@ -545,7 +552,7 @@ In batch files use <code>:</code> instead of <code>,</code> inside a value (<cod
 </tbody>
 </table></div>
 <p><strong>Hotkeys while SBEMU runs:</strong> Ctrl+Alt+F12 SC-55 / MT-32 display, Ctrl+Alt+F11 next MIDI output, Ctrl+Alt+F10 debug capture (<code>/DBG</code> level 3).
-<strong>Environment:</strong> <code>SET SBEMUTRACE=OFF|path</code> (flight recorder), <code>SET SBEMUDETAIL=OFF</code> (SBDETAIL.TXT), <code>SET SC55SAFE=1</code> (menu safe mode), <code>SET USBSKIP=...</code> (USBTEST, MIDPLAY /USB), <code>SET WCSET=OFF</code>, <code>SET SBNOCDA=1</code> (SC55 without uCDD / CD music).</p>
+<strong>Environment:</strong> <code>SET SBEMUTRACE=OFF|path</code> (flight recorder), <code>SET SBEMUDETAIL=OFF</code> (SBDETAIL.TXT), <code>SET SC55SAFE=1</code> (menu safe mode), <code>SET USBSKIP=...</code> (USBTEST, MIDPLAY /USB), <code>SET WCSET=OFF</code>, <code>SET SBNOCDA=1</code> (SC55 without uCDD / CD music), <code>SET SBEMU_FPU=0|1</code> (say the CPU has no FPU / has one; no FPU = digital sound only).</p>
       <div class="top"><a href="#"><img src="../90s/btn-top.gif" width="88" alt="back to top"></a></div>
     </main>
   </div>

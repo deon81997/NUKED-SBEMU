@@ -14,7 +14,7 @@ that MPU-401 (`/P`) and hands the music to whichever synth you choose:
 |---|---|---|---|
 | **Roland SC-55** (Nuked-SC55) | your own ROM dumps in `C:\SC55\ROMS` | heavy (Pentium Pro / II and up) | the default (`/VMPU`, `/VSCSET`) |
 | **SoundFont** (.sf2) | any General MIDI .sf2 | light | `/VSF:file.sf2` |
-| **Roland MT-32 / CM-32L** (Munt) | your own MT-32 / CM-32L dumps | lighter than the SC-55 | `/VMT32:AUTO\|MT32\|CM32L` |
+| **Roland MT-32 / CM-32L** (Munt 2.8.6) | your own MT-32 / CM-32L dumps | lighter than the SC-55 | `/VMT32:AUTO\|MT32\|CM32L` |
 | **USB MIDI device** | a class-compliant USB MIDI cable or keyboard | none | `/MUSB:1` or `/MOUT:USB` |
 
 Choose it in **SETTINGS > MIDI synth** (saved for every launcher), per game in **MENU > Games** (SBEMU options), or
@@ -69,6 +69,11 @@ pick **Roland MT-32** (or LAPC-I / CM-32L) at port 330.
 
 `AUTO` uses the MT-32 if its ROMs are there, and the CM-32L if not. `/VSCGAIN` and `/VMIDIVOL` set its volume too. Its
 20-character LCD shows up in MIDPLAY and in the Ctrl+Alt+F12 overlay.
+
+Since beta.134 it's **Munt 2.8.6** (in DOS and in the Windows 98 part). Munt now works out pitch, volume and filter only
+when they change, so on a Pentium II 450 a busy song needs 44% of real time instead of 49%. It sounds the same; the
+output is just no longer bit-identical to the old version (in a test the differences were as small as moving a note by
+1/32000 s).
 
 The MT-32 / CM-32L mode uses the same files as 86Box's ROM set, [86box/roms](https://github.com/86box/roms) (folders
 `sound/mt32`, `sound/mt32_new`, `sound/cm32l`, `sound/cm32ln`). Copy one folder's control and PCM pair into

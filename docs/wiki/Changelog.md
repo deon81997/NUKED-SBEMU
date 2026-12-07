@@ -12,6 +12,11 @@ Newest first. Each version links to its GitHub release (zip + notes); the full s
 
 | Release | Date | What's new |
 |---|---|---|
+| [beta.134-w98.1](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.134-w98.1-usb) | 2026-11-29 | No more loud static in Descent in a Windows 98 DOS box (SC55W.VXD reloads the DMA buffer like a real 8237). |
+| [beta.134](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.134-usb) | 2026-11-27 | Munt 2.8.6: the MT-32 / CM-32L needs less CPU (44% instead of 49% of real time on a Pentium II 450). |
+| [beta.133](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.133-usb) | 2026-11-27 | Fixes from upstream SBEMU: Creative ADPCM, Yamaha YMF hiss, the SB16 mixer's 2 dB steps, `/PCS:0`, CPUs without an FPU. |
+| [beta.132](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.132-usb) | 2026-11-21 | S/PDIF out on the Audigy 2 ZS. |
+| [beta.131](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.131-usb) | 2026-11-18 | Speakers and S/PDIF at the same time on the Audigy. |
 | [beta.130-w98.10](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.130-w98.10-usb) | 2026-11-17 | The Windows 98 debug link costs nothing, even when it is on. |
 | [beta.130-w98.9](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.130-w98.9-usb) | 2026-11-17 | Watch Windows 98 live over a serial cable too. |
 | [beta.130-w98.8](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.130-w98.8-usb) | 2026-11-16 | Windows 98 catches up with DOS. |

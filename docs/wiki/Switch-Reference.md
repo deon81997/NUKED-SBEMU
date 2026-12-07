@@ -19,10 +19,11 @@ In batch files use `:` instead of `,` inside a value (`SC55 /DBG:COM1:2`).
 | Sound Blaster | `/OPL` | 0, 1 | 1 | OPL3 (FM) emulation |
 | Sound Blaster | `/FMCORE` | 0, 1 | 0 | 0 fast DOSBox OPL, 1 accurate Nuked OPL3 (heavier; sleeps after 2 s of silence) |
 | Sound Blaster | `/FIXTC` | 0, 1 | 1 | fix the time constant to 11 / 22 / 44 kHz |
+| Sound Blaster | `/PCS` | 0, 1 | 1 | PC speaker emulation: beeps and tunes (ports 42h, 43h, 61h) through the sound card; 0 = the real speaker only |
 | Output | `/K` | rate | 22050 | internal sample rate (SETTINGS: 22050, 32000, 44100, 48000) |
 | Output | `/O` | 0, 1 | 1 | 0 headphone, 1 speaker (Intel HDA) or S/PDIF (Xonar DG) |
 | Output | `/SPDIF` | 0, 1, ONLY | 1 | Audigy S/PDIF: 0 analog only, 1 analog + S/PDIF, ONLY S/PDIF; always 48 kHz; **live** |
-| Output | `/SPDIFINV` | 0, 1 | 0 | Audigy jack's analog/digital switch the other way round |
+| Output | `/SPDIFINV` | 0, 1 | 0 | Audigy jack's analog/digital switch the other way round; Audigy 2 ZS: S/PDIF to the Live!Drive / front panel, speakers stay on |
 | Volume | `/VOL` | 0-100 | 80 | master volume |
 | Volume | `/VSBVOL` | 0-100 | 100 | digital Sound Blaster effects, on top of the game's mixer |
 | Volume | `/VOPLVOL` | 0-100 | 100 | FM music |
@@ -54,7 +55,7 @@ In batch files use `:` instead of `,` inside a value (`SC55 /DBG:COM1:2`).
 | SoundFont | `/VSFCRATE` | 1-30 | 8 | chorus speed in tenths of Hz |
 | SoundFont | `/VSFCDEPTH` | 0-100 | 50 | chorus depth |
 | SoundFont | `/VSFSEND` | 0, 1 | 1 | follow the song's CC91 / CC93 sends |
-| MT-32 | `/VMT32` | AUTO, MT32, CM32L | - | play the MPU-401 with Munt instead of the SC-55 |
+| MT-32 | `/VMT32` | AUTO, MT32, CM32L | - | play the MPU-401 with Munt 2.8.6 instead of the SC-55 |
 | CD | `/VCDA` | 0-400 | 0 (the launchers pass 100) | CD music from uCDD images, gain in % (0 = off) |
 | Card | `/CARDWD` | 0, 1, 2 | 2 | sound card interrupt watchdog (2 = auto: only on the ES1371) |
 | Video | `/VWC` | 0, 1 | 0 | write-combining for the VESA frame buffer while SBEMU is loaded (HIMEM or JEMM; not EMM386 / QEMM / Windows); **live** |
@@ -81,4 +82,4 @@ In batch files use `:` instead of `,` inside a value (`SC55 /DBG:COM1:2`).
 | One-off | `/?` | - | - | help |
 
 **Hotkeys while SBEMU runs:** Ctrl+Alt+F12 SC-55 / MT-32 display, Ctrl+Alt+F11 next MIDI output, Ctrl+Alt+F10 debug capture (`/DBG` level 3).
-**Environment:** `SET SBEMUTRACE=OFF|path` (flight recorder), `SET SBEMUDETAIL=OFF` (SBDETAIL.TXT), `SET SC55SAFE=1` (menu safe mode), `SET USBSKIP=...` (USBTEST, MIDPLAY /USB), `SET WCSET=OFF`, `SET SBNOCDA=1` (SC55 without uCDD / CD music).
+**Environment:** `SET SBEMUTRACE=OFF|path` (flight recorder), `SET SBEMUDETAIL=OFF` (SBDETAIL.TXT), `SET SC55SAFE=1` (menu safe mode), `SET USBSKIP=...` (USBTEST, MIDPLAY /USB), `SET WCSET=OFF`, `SET SBNOCDA=1` (SC55 without uCDD / CD music), `SET SBEMU_FPU=0|1` (say the CPU has no FPU / has one; no FPU = digital sound only).
