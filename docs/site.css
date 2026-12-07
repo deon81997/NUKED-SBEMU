@@ -176,3 +176,6 @@ table.grid td, table.grid th { overflow-wrap: anywhere; }
   .guide-body { width: 100%; }
   .guide-nav { position: static; max-height: none; width: auto; flex: none; align-self: stretch; }
 }
+
+/* "Full details in the Guide" lines on the homepage */
+.guide-more { font-size: 14px; color: #ccffcc; border-left: 3px solid #66ffff; padding-left: 8px; }

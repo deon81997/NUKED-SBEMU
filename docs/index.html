@@ -122,12 +122,9 @@
 <h2><img src="90s/star.gif" alt="*"> What's New <img src="90s/star.gif" alt="*"></h2>
 <img class="float-right" src="90s/vox-sec-tv.gif" width="130" alt="">
 <div class="news">
-<p><span class="new">NEW</span> <span class="date">11/29/2026: beta.134-w98.1.</span> <b>No more loud static in Descent in a Windows 98 DOS box.</b> After a while of sound effects the sound could jump to full volume with static. SC55W.VXD reloaded the DMA buffer start one byte too late at the end of each pass, and HMI's driver (Descent) rewrites the count in its interrupt handler, so the buffer crept up 4 KB each time. Fixed.</p>
-<p><span class="new">NEW</span> <span class="date">11/27/2026: beta.134.</span> <b>Munt 2.8.6: the MT-32 / CM-32L needs less CPU.</b> On a Pentium II 450 the MT-32 now needs 44% of real time instead of 49% for the same busy song. The sound is the same; the SC-55, SoundFont and everything else are unchanged.</p>
-<p><span class="new">NEW</span> <span class="date">11/27/2026: beta.133.</span> <b>Fixes from upstream SBEMU.</b> Creative ADPCM no longer crashes at the start of a sample, Yamaha YMF7x4 cards stop hissing, and the SB16 mixer has the real card's 2 dB steps.</p>
-<p><span class="new">NEW</span> <span class="date">11/21/2026: beta.132.</span> <b>S/PDIF out on the Audigy 2 ZS.</b> The ZS switches its "Line Out 3" jack with a different bit pair than the other Audigys. Now <code>/SPDIF:1</code> and <code>/SPDIF:ONLY</code> put digital out on the mini-jack.</p>
-<p><span class="new">NEW</span> <span class="date">11/18/2026: beta.131.</span> <b>Speakers and S/PDIF at the same time on the Audigy.</b> Switching the shared jack to digital also flipped the analog mute bit. Now only the jack switches, so the speakers keep playing next to the receiver.</p>
-<p>Older news, all the way back: <a href="https://github.com/deon81997/NUKED-SBEMU#-whats-new-">What's New on the README</a> and the <a href="https://github.com/deon81997/NUKED-SBEMU/blob/main/sc55-pack/CHANGELOG.txt">CHANGELOG</a>.</p>
+<!-- news:start (made by build_guide.py from README.md) -->
+<!-- news:end -->
+<p>Older news, all the way back: the <a href="guide/Changelog.html">Changelog in the Guide</a>, <a href="https://github.com/deon81997/NUKED-SBEMU#-whats-new-">What's New on the README</a> and the <a href="https://github.com/deon81997/NUKED-SBEMU/blob/main/sc55-pack/CHANGELOG.txt">CHANGELOG</a>.</p>
 </div>
 <div class="top"><a href="#top"><img src="90s/btn-top.gif" width="88" alt="back to top"></a></div>
 <div class="divider"><img src="90s/fd-marine-walk.gif" alt=""> <img src="90s/ic-news.gif" alt=""> <img src="90s/bar.gif" width="380" alt=""> <img src="90s/ic-news.gif" alt=""> <img src="90s/fd-serpentipede.gif" alt=""></div>
@@ -155,15 +152,10 @@
 <tr><td><img src="90s/icon-disc.gif" alt="CD"> <b>Virtual CD drive M:</b> that works like a real disc: ISO, CUE/BIN, multi-disc, CD music played by the drive and mixed in</td></tr>
 <tr><td><img src="90s/icon-usbstick.gif" alt="USB stick"> <b>USB sticks as DOS drive letters</b>: FAT12/16/32 read and write, exFAT and NTFS read-only, on USB 1.1, 2.0 and USB 3 ports, plugged in any time</td></tr>
 <tr><td><img src="90s/icon-gamepad.gif" alt="gamepad"> <b>USB game pads</b> as gameport joysticks (up to two), plus a USB keyboard and a USB mouse right next to your touchpad</td></tr>
-<tr><td><img src="90s/icon-joystick.gif" alt="joystick"> <b>The pad presses each game's own keys</b>: jump, fire, pogo, menu, for over 3500 DOS games, in DOS and Windows 98</td></tr>
 <tr><td><img src="90s/icon-win98.gif" alt="Windows 98 PC"> <b>Windows 98</b>: SB / OPL3 / MPU for DOS boxes, a "NUKED SB-EMU" MIDI device, a joystick + game port for every game, and barely any CPU while idle</td></tr>
-<tr><td><img src="90s/icon-menu.gif" alt="menu screen"> <b>Menus for everything</b>: seven colour styles, 3D screens (menu, settings, CD images, GAMETEST, MIDI player), game profiles, tests</td></tr>
-<tr><td><img src="90s/icon-note.gif" alt="music note"> <b>MIDPLAY</b>: a full-screen MIDI player with playlist, search, a live SC-55 front panel and a 3D view. Plays game music straight from the game files (Doom .MUS, HMI .HMP, Miles .XMI)</td></tr>
-<tr><td><img src="90s/icon-sc55.gif" alt="sound module"> <b>Your real synth over USB</b>: class-compliant USB MIDI cables play the MPU-401 music byte for byte; switch between the emulated synth and USB MIDI any time, no restart</td></tr>
-<tr><td><img src="90s/icon-note.gif" alt="music note"> <b>Digital out</b>: S/PDIF on the Sound Blaster Audigy 1 / 2 / 2 ZS / 2 Value / 4 (<code>/SPDIF</code>)</td></tr>
-<tr><td><img src="90s/icon-bug.gif" alt="bug"> <b>One-key bug report</b>, start-up logs, a live load meter and a flight recorder for crash reports</td></tr>
 </table>
-<p>Every last detail (SB modes, ROM sets, CD drivers, tools) is on the <a href="https://github.com/deon81997/NUKED-SBEMU#-cool-features-">README</a> and the <a href="guide/Home.html">wiki</a>.</p>
+<p>...plus the MIDPLAY music player, menus in seven colour styles and in 3D, your real synth over USB MIDI, S/PDIF out on the Audigy, and a one-key bug report.</p>
+<p class="guide-more"><img src="90s/ok.gif" width="20" alt=""> Full details in the Guide: <a href="guide/Synths.html">Synths</a>, <a href="guide/MIDPLAY.html">MIDPLAY</a>, <a href="guide/MENU-and-Settings.html">MENU and Settings</a>, <a href="guide/Tools.html">Tools</a></p>
 <div class="top"><a href="#top"><img src="90s/btn-top.gif" width="88" alt="back to top"></a></div>
 <div class="divider"><img src="90s/fd-worm.gif" alt=""> <img src="90s/ic-chip.gif" alt=""> <img src="90s/bar.gif" width="380" alt=""> <img src="90s/ic-chip.gif" alt=""> <img src="90s/port220-small.gif" width="96" alt=""></div>
 </section>
@@ -179,13 +171,8 @@
 <tr><td><b>mkII</b></td><td>Pentium M &asymp; 1.5 GHz, Pentium 4 &asymp; 2.4 GHz</td><td>Pentium M &asymp; 2 GHz, Pentium 4 &asymp; 3 GHz, Athlon 64 and up</td></tr>
 </table>
 <p>That's my best guess from what I measured; run <i>Settings &gt; Automatic setup</i> on yours for the real answer. Too slow? Pick a <b>SoundFont</b> instead. It runs on a Pentium II no problem.</p>
-<table class="grid">
-<tr><th>You also need</th><th>Minimum</th><th>Nice to have</th></tr>
-<tr><td><b>Memory</b></td><td>32 MB (about 21 MB stay resident with the SC-55)</td><td>64 MB or more</td></tr>
-<tr><td><b>Sound</b></td><td>a PCI / onboard chip from the <a href="#chips">big list</a></td><td>Intel AC'97 or HD Audio</td></tr>
-<tr><td><b>DOS</b></td><td>MS-DOS 6.22 / 7.x or FreeDOS, plain DOS</td><td>Windows 98 "Restart in MS-DOS mode"</td></tr>
-<tr><td><b>Disk</b></td><td>about 25 MB, more for disc images</td><td></td></tr>
-</table>
+<p>You also need 32 MB of memory (64 MB is nicer), a sound chip from the <a href="#chips">list</a>, plain DOS (MS-DOS 6.22 / 7.x, FreeDOS, or Windows 98's "Restart in MS-DOS mode") and about 25 MB of disk.</p>
+<p class="guide-more"><img src="90s/ok.gif" width="20" alt=""> Full details in the Guide: <a href="guide/FAQ.html">FAQ (will it run?)</a></p>
 <div class="top"><a href="#top"><img src="90s/btn-top.gif" width="88" alt="back to top"></a></div>
 <div class="divider"><img src="90s/fd-potion.gif" alt=""> <img src="90s/ic-rocket.gif" alt=""> <img src="90s/bar.gif" width="380" alt=""> <img src="90s/ic-rocket.gif" alt=""> <img src="90s/mascot-flopsy.gif" alt=""></div>
 </section>
@@ -201,7 +188,8 @@
 <td width="50%"><img src="90s/icon-tower.gif" width="48" alt="tower PC"> <b>Custom Windows 98 / DOS tower</b><br>ASUS P5PE-VM, Leadtek GeForce 6800, Sound Blaster Audigy, 2 GB RAM, a Belkin USB 2.0 card with a wired Xbox 360 pad, and an M-Audio Uno into a real Roland SC-55</td>
 </tr>
 </table>
-<p><b>Emulated:</b> 86Box (a Celeron 366 for "how slow can it go?", a Pentium II with Windows 98 SE) and QEMU, with home-made add-ons: a fake USB Xbox 360 pad, a fake M-Audio Uno that answers like the real one, a joystick driven from a file, and scripted keys and screenshots.</p>
+<p><b>Emulated:</b> 86Box and QEMU PCs, from a Celeron 366 to a Pentium II with Windows 98 SE, with a fake USB pad and a fake USB MIDI cable for testing.</p>
+<p class="guide-more"><img src="90s/ok.gif" width="20" alt=""> Full details in the Guide: <a href="guide/Tested-Hardware.html">Tested Hardware</a></p>
 <div class="top"><a href="#top"><img src="90s/btn-top.gif" width="88" alt="back to top"></a></div>
 <div class="divider"><img src="90s/port220-small.gif" width="96" alt=""> <img src="90s/ic-computer.gif" alt=""> <img src="90s/bar.gif" width="380" alt=""> <img src="90s/ic-computer.gif" alt=""> <img src="90s/fd-potion.gif" alt=""></div>
 </section>
@@ -216,8 +204,8 @@
      SETUP             installs to C:\SC55
      CDINST            optional: virtual CD drive
   4. C:\SC55\MENU      and have fun.</pre>
-<p>In each game's setup pick <b>Sound Blaster Pro</b> (or set <i>Type</i> to SB16 in SETTINGS for <b>Sound Blaster 16</b>) and <b>General MIDI / Sound Canvas</b> (or <b>MT-32</b>) with the values the menu shows in the top right corner: usually 220, IRQ 7, DMA 1 and port 330. GAMETEST sets up Doom- and Duke-style games by itself.</p>
-<p><b>Protected-mode games</b> (DOS/4GW and friends): <code>C:\SC55\SC55.BAT</code>, then the game. <b>Real-mode games</b>: <code>SC55JEM.BAT</code> (JEMM + QPIEMU). The <code>README.TXT</code> in the pack is the full manual, and the <a href="guide/Home.html">wiki</a> has every switch.</p>
+<p>In each game's setup pick <b>Sound Blaster Pro</b> (or 16) and <b>General MIDI / Sound Canvas</b> with the values the menu shows: usually 220, IRQ 7, DMA 1 and port 330.</p>
+<p class="guide-more"><img src="90s/ok.gif" width="20" alt=""> Full details in the Guide: <a href="guide/Quick-Start.html">Quick Start</a> (real-mode games, JEMM, game setup) and <a href="guide/Switch-Reference.html">every switch</a></p>
 <div class="top"><a href="#top"><img src="90s/btn-top.gif" width="88" alt="back to top"></a></div>
 <div class="divider"><img src="90s/fd-marine-walk.gif" alt=""> <img src="90s/ic-pad.gif" alt=""> <img src="90s/bar.gif" width="380" alt=""> <img src="90s/ic-pad.gif" alt=""> <img src="90s/port220-small.gif" width="96" alt=""></div>
 </section>
@@ -227,10 +215,10 @@
 <h2><img src="90s/star.gif" alt="*"> USB Gamepads in DOS? <img src="90s/star.gif" alt="*"></h2>
 <img class="float-right" src="90s/vox-pad.gif" width="120" alt="A voxel gamepad">
 <p>Yep. DOS games read an analog joystick on the gameport (port 201h), and SBEMU answers there with a USB Xbox 360 pad: left stick = joystick A, right stick = joystick B, A/B/X/Y = buttons 1-4, and Start / Back type Enter / Esc. Two pads? Pad 1 is joystick A and pad 2 is joystick B.</p>
-<p class="center"><img src="joytest.png" width="560" alt="JOYTEST showing the pad's sticks and buttons"></p>
 <p class="center"><span class="new">NEW</span> <b>...and the pad presses each game's own keys</b><br>
 <img src="shots/pad-games.gif" width="480" alt="Doom II, Wolfenstein 3D, Commander Keen and more, all played from the pad"></p>
-<p>SBEMU sees which game you start and gives the pad <b>that game's keys</b>: jump, fire, pogo, map, menu. Over 3500 DOS games know their buttons, and your own layouts go in PADUSER.TXT. It works with UHCI, OHCI, EHCI and xHCI controllers, through hubs, with hot-plugging, and it uses no USB interrupt, so it never fights the sound chip for an IRQ. USB keyboards and mice work too.</p>
+<p>SBEMU sees which game you start and gives the pad <b>that game's keys</b>. Over 3500 DOS games know their buttons. USB keyboards and mice work too.</p>
+<p class="guide-more"><img src="90s/ok.gif" width="20" alt=""> Full details in the Guide: <a href="guide/USB.html">USB</a></p>
 <div class="top"><a href="#top"><img src="90s/btn-top.gif" width="88" alt="back to top"></a></div>
 <div class="divider"><img src="90s/mascot-canvaskid.gif" width="96" alt=""> <img src="90s/ic-speaker.gif" alt=""> <img src="90s/bar.gif" width="380" alt=""> <img src="90s/ic-speaker.gif" alt=""> <img src="90s/fd-serpentipede.gif" alt=""></div>
 </section>
@@ -240,7 +228,7 @@
 <h2><img src="90s/star.gif" alt="*"> Supported Sound Chips <img src="90s/star.gif" alt="*"></h2>
 <img class="float-right" src="90s/vox-part-soundcard.gif" width="120" alt="A voxel sound card">
 <p>Sound comes out of the PCI chip in your PC. The SBEMU in this pack has drivers for Intel, nVidia, SiS / AMD and VIA AC'97, Intel / AMD / nVidia HD Audio (from ICH6 all the way to Alder Lake), Creative Sound Blaster Live! and Audigy, Ensoniq / Creative ES1371, C-Media, Yamaha YMF7x4 and more. Most are tested and working; a few are ported from Linux and work for some people.</p>
-<p><img src="90s/ok.gif" width="20" alt="ok"> The full list, with what's tested: <a href="https://github.com/deon81997/NUKED-SBEMU#-supported-sound-chips-">Supported Sound Chips on the README</a>.</p>
+<p class="guide-more"><img src="90s/ok.gif" width="20" alt=""> Full details in the Guide: <a href="guide/Sound-Cards.html">Sound Cards</a> (the full list, with what's tested)</p>
 <div class="top"><a href="#top"><img src="90s/btn-top.gif" width="88" alt="back to top"></a></div>
 <div class="divider"><img src="90s/fd-zombie.gif" alt=""> <img src="90s/ic-chip.gif" alt=""> <img src="90s/bar.gif" width="380" alt=""> <img src="90s/ic-chip.gif" alt=""> <img src="90s/fd-trilobite.gif" alt=""></div>
 </section>
@@ -254,15 +242,9 @@
 <div class="gallery">
 <figure><img src="shots/menu-3d-panels.png" alt="3D menu, Panels look" loading="lazy"><figcaption><i>Panels</i>: raised buttons</figcaption></figure>
 <figure><img src="shots/menu-3d-carousel.png" alt="3D menu, Carousel look" loading="lazy"><figcaption><i>Carousel</i>: cards on a turning ring</figcaption></figure>
-<figure><img src="shots/menu-3d-module.png" alt="3D menu, Module look" loading="lazy"><figcaption><i>Module</i>: a sound module whose LCD is the menu</figcaption></figure>
 <figure><img src="shots/settings-3d.png" alt="SETTINGS in 3D" loading="lazy"><figcaption>SETTINGS: every page a tab</figcaption></figure>
-<figure><img src="shots/cd-images-3d.png" alt="CD images in 3D" loading="lazy"><figcaption>CD images: discs, folders, CD music</figcaption></figure>
-<figure><img src="shots/gametest-3d.png" alt="GAMETEST in 3D" loading="lazy"><figcaption>GAMETEST: games, options, runs</figcaption></figure>
 <figure><img src="shots/midplay-3d.png" alt="MIDPLAY 3D view" loading="lazy"><figcaption>MIDPLAY, live off the SC-55</figcaption></figure>
 <figure><img src="shots/midplay-panel.png" alt="MIDPLAY front panel" loading="lazy"><figcaption>MIDPLAY: the SC-55 front panel</figcaption></figure>
-<figure><img src="shots/midplay-playlist.png" alt="MIDPLAY playlist" loading="lazy"><figcaption>MIDPLAY: playlist</figcaption></figure>
-<figure><img src="shots/automatic-setup.png" alt="Automatic setup" loading="lazy"><figcaption>Automatic setup picks the ROM set your CPU can handle</figcaption></figure>
-<figure><img src="shots/w98-joystick-tab.png" alt="Windows 98 joystick tab" loading="lazy"><figcaption>Windows 98: the joystick tab</figcaption></figure>
 <figure><img src="shots/w98-padkeys-tab.png" alt="Windows 98 pad keys tab" loading="lazy"><figcaption>Windows 98: pad keys per game</figcaption></figure>
 </div>
 <div class="top"><a href="#top"><img src="90s/btn-top.gif" width="88" alt="back to top"></a></div>
@@ -282,10 +264,9 @@
 <tr><th>What</th><th>For</th><th>Where to get it</th><th>Goes in</th></tr>
 <tr><td><b>Roland SC-55 / SC-55mkII ROMs</b> (or SC-55ST, SC-155, CM-300)</td><td>the SC-55</td><td>Copyrighted: dump them from a unit you own. Not needed with a SoundFont</td><td><code>FILES\ROMS</code></td></tr>
 <tr><td><b>Roland MT-32 / CM-32L ROMs</b></td><td>the MT-32 (optional)</td><td>Dump them from a unit you own; 86Box's <a href="https://github.com/86box/roms">ROM set</a> uses the same files</td><td><code>FILES\ROMS</code></td></tr>
-<tr><td><b>A SoundFont</b> (<code>.SF2</code>)</td><td>the SoundFont synth (optional)</td><td>Any General MIDI SoundFont; lots are free</td><td><code>C:\SC55\SF2</code></td></tr>
-<tr><td><b>MSCDEX.EXE</b></td><td>a real CD-ROM drive (optional)</td><td>Comes with Windows 98: SETUP finds it by itself</td><td>automatic</td></tr>
 </table>
-<p>The full table (extra CD-ROM drivers, QEMM) is in the <a href="https://github.com/deon81997/NUKED-SBEMU#-download-zone-">README's Download Zone</a>.</p>
+<p>A SoundFont (<code>.SF2</code>) is optional, and SETUP finds Windows 98's MSCDEX by itself.</p>
+<p class="guide-more"><img src="90s/ok.gif" width="20" alt=""> Full details in the Guide: <a href="guide/Quick-Start.html">Quick Start</a> and <a href="guide/CD-Images.html">CD Images</a></p>
 <div class="top"><a href="#top"><img src="90s/btn-top.gif" width="88" alt="back to top"></a></div>
 <div class="divider"><img src="90s/fd-marine-walk.gif" alt=""> <img src="90s/ic-pad.gif" alt=""> <img src="90s/bar.gif" width="380" alt=""> <img src="90s/ic-pad.gif" alt=""> <img src="90s/fd-potion.gif" alt=""></div>
 </section>
@@ -325,15 +306,9 @@
 <h2><img src="90s/star.gif" alt="*"> For the Nerds: Source Code <img src="90s/star.gif" alt="*"></h2>
 <img class="float-right" src="90s/vox-sec-scroll.gif" width="130" alt="">
 <pre class="dos">sc55-pack/
-├── main.c, sbemu/, mpxplay/, drivers/   SBEMU + sound-chip drivers
-├── sc55/                 SC-55 engine around Nuked-SC55
-├── upstream/Nuked-SC55   Nuked-SC55 backend with bit-exact speed-ups
-├── third_party/          Munt mt32emu 2.8.6, Nuked OPL3-fast
-├── tools/                DOS programs (menu, settings, GAMETEST, MIDPLAY...)
-├── win98/                Windows 98 part: vxd/, helper/, mididrv/
-├── pack/                 the pack's batch files and guides
-├── testrig/              QEMU / 86Box test machines
-└── tests/                host-side tests</pre>
+├── sbemu/, drivers/, sc55/   SBEMU, sound-chip drivers, the SC-55 engine
+├── tools/, win98/, pack/     DOS programs, the Windows 98 part, the pack
+└── testrig/, tests/          QEMU / 86Box test machines and tests</pre>
 <p>Build it with DJGPP (GCC 12):</p>
 <pre class="dos">export PATH=/path/to/djgpp/bin:$PATH
 cd sc55-pack
@@ -348,7 +323,7 @@ make -j2                               # -&gt; output/</pre>
 <h2><img src="90s/star.gif" alt="*"> Thanks To My Friends <img src="90s/star.gif" alt="*"></h2>
 <img class="float-right" src="90s/vox-sec-heart.gif" width="130" alt="">
 <p>None of this would exist without these people. Thank you. <a href="https://github.com/crazii/SBEMU">SBEMU</a> by crazii and its contributors, the sound-chip drivers from <a href="https://mpxplay.sourceforge.net/">MPXPlay</a> by Attila Padar, <a href="https://github.com/nukeykt/Nuked-SC55">Nuked-SC55</a> by nukeykt, <a href="https://github.com/munt/munt">Munt</a>, <a href="https://github.com/tgies/Nuked-OPL3-fast">Nuked-OPL3-fast</a>, <a href="https://github.com/Baron-von-Riedesel/HX">HDPMI / HX</a> and JEMM by Japheth, <a href="https://www.delorie.com/djgpp/">DJGPP</a>, <a href="https://freedoom.github.io/">Freedoom</a> (the monsters on this page), Tux by Larry Ewing, <a href="https://86box.net/">86Box</a> and <a href="https://www.qemu.org/">QEMU</a>.</p>
-<p>The whole credits list, with licences: <a href="https://github.com/deon81997/NUKED-SBEMU#-thanks-to-my-friends-">Thanks on the README</a>. The pack is <b>GPL-2.0-or-later</b> (<a href="https://github.com/deon81997/NUKED-SBEMU/blob/main/sc55-pack/COPYING">COPYING</a>).</p>
+<p>The whole credits list, with licences: <a href="guide/Credits.html">Credits in the Guide</a>. The pack is <b>GPL-2.0-or-later</b> (<a href="https://github.com/deon81997/NUKED-SBEMU/blob/main/sc55-pack/COPYING">COPYING</a>).</p>
 <div class="top"><a href="#top"><img src="90s/btn-top.gif" width="88" alt="back to top"></a></div>
 </section>
 
