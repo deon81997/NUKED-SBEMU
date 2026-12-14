@@ -11,6 +11,7 @@
  * same sectors in the cache are updated (write-through); a write-protected disk answers "write protected".
  * Cache: 16 lines x 4 KB (8 sectors, aligned) for the one-sector reads DOS does for FAT / directories;
  * multi-sector reads go straight through a 32 KB bounce buffer. Dropped on a medium change. GPL-2.0-or-later. */
+#include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
@@ -53,6 +54,9 @@ typedef struct
 static Unit U[UD_UNITS];
 static int NU;
 static uint16_t Seg;           /* stub + BPBs + DPBs */
+static uint32_t SegMem;         /* DPMI_HighMalloc's value (XMS UMB marker kept), for SBEMU /U */
+static uint8_t* SavedCds;       /* the CDS array as it was before we changed it (SBEMU /U puts our letters back) */
+static int OrigNblk;
 static uint32_t Cb;
 static DPMI_REG Reg;
 static uint32_t CdsBase;
@@ -579,13 +583,17 @@ int USBDISK_Install(void)
     lol = DPMI_SEGOFF2L(r.w.es, r.w.bx);
     CdsBase = DPMI_SEGOFF2L(DPMI_LoadW(lol + 0x18), DPMI_LoadW(lol + 0x16));
     nblk = DPMI_LoadB(lol + 0x20); lastdrive = DPMI_LoadB(lol + 0x21);
+    OrigNblk = nblk;
+    if (!SavedCds && lastdrive > 0 && (SavedCds = (uint8_t*)malloc((size_t)lastdrive * UD_CDS)) != NULL)
+        DPMI_LMemcpy(DPMI_PTR2L(SavedCds), CdsBase, (uint32_t)lastdrive * UD_CDS);
     for (drive = nblk; drive < lastdrive && DPMI_LoadW(CdsBase + drive * UD_CDS + 0x43) & 0xC000; ++drive) {}
     if (drive + NU > lastdrive) NU = lastdrive - drive;
     if (NU <= 0) { NU = 0; sprintf(Msg, "no free drive letter (LASTDRIVE=%c)", 'A' + lastdrive - 1); return 0; }
     for (i = 0; i < NU; ++i)                                    /* letters must be free and next to each other */
         if (DPMI_LoadW(CdsBase + (drive + i) * UD_CDS + 0x43) & 0xC000) { NU = i; break; }
 
-    Seg = (uint16_t)DPMI_HighMalloc((UD_PROBE + 0x50 + 15) / 16, TRUE);
+    SegMem = DPMI_HighMalloc((UD_PROBE + 0x50 + 15) / 16, TRUE);
+    Seg = (uint16_t)SegMem;
     Cb = DPMI_AllocateRMCB_RETF(&USBDISK_Req, &Reg);
     if (!Seg || !Cb) { NU = 0; strcpy(Msg, "no memory for the drive stub"); return 0; }
     typedef char stub_fits[sizeof USBDISK_Stub <= UD_STUB ? 1 : -1]; (void)sizeof(stub_fits);
@@ -674,4 +682,63 @@ void USBDISK_Uninstall(void)
     for (i = 0; i < NU; ++i) DPMI_StoreW(CdsBase + U[i].drive * UD_CDS + 0x43, 0);
     __asm__ __volatile__("sti");
     NU = 0;
+}
+
+/* ---- SBEMU /U ---- */
+uint32_t USBDISK_DriveMask(void)
+{
+    uint32_t m = 0;
+    int i;
+    for (i = 0; i < NU; ++i) if (U[i].drive < 32) m |= 1UL << U[i].drive;
+    return m;
+}
+static uint32_t ud_lin(uint32_t f) { return ((f >> 16) << 4) + (f & 0xFFFF); }
+/* everything out of DOS: DOS buffers of our drives flushed + dropped, device header out of the driver chain, our DPBs
+ * out of the DPB chain, CDS entries and the block-device count as they were, the stub's memory freed. 1 = done */
+int USBDISK_Remove(void)
+{
+    DPMI_REG r;
+    uint32_t lol, dev, ours, d;
+    int i, hops;
+    if (!Seg) return 0;
+    for (i = 0; i < NU; ++i)                                    /* MS-DOS 7: flush + invalidate the drive's buffers */
+    {
+        memset(&r, 0, sizeof r); r.w.ax = 0x710D; r.w.cx = 1; r.h.dl = (uint8_t)(U[i].drive + 1); dos_call(&r);
+    }
+    memset(&r, 0, sizeof r); r.h.ah = 0x0D; dos_call(&r);        /* disk reset: write dirty buffers */
+    memset(&r, 0, sizeof r); r.h.ah = 0x52; dos_call(&r);
+    lol = DPMI_SEGOFF2L(r.w.es, r.w.bx);
+    __asm__ __volatile__("cli");
+    DPMI_StoreD(base_lin() + 0x16, 0);                          /* stub: "not ready" from now on */
+    ours = (uint32_t)Seg << 16;                                 /* device header at Seg:0 */
+    for (dev = lol + 0x22, hops = 0; hops < 128; ++hops)
+    {
+        uint32_t nx = DPMI_LoadD(dev);
+        if (nx == ours) { DPMI_StoreD(dev, DPMI_LoadD(base_lin())); break; }
+        if ((nx & 0xFFFF) == 0xFFFF) break;
+        dev = ud_lin(nx);
+    }
+    if (NU)
+    {
+        uint32_t first = ours | (uint16_t)(dpb_lin(0) - base_lin()), after = DPMI_LoadD(dpb_lin(NU - 1) + 0x19);
+        for (d = ud_lin(DPMI_LoadD(lol + 0)), hops = 0; hops < 64; ++hops)
+        {
+            uint32_t nx = DPMI_LoadD(d + 0x19);
+            if (nx == first) { DPMI_StoreD(d + 0x19, after); break; }
+            if ((nx & 0xFFFF) == 0xFFFF) break;
+            d = ud_lin(nx);
+        }
+        for (i = 0; i < NU; ++i)
+        {
+            uint32_t c = CdsBase + U[i].drive * UD_CDS;
+            if (SavedCds) DPMI_LMemcpy(c, DPMI_PTR2L(SavedCds + U[i].drive * UD_CDS), UD_CDS);
+            else DPMI_StoreW(c + 0x43, 0);
+        }
+        if (DPMI_LoadB(lol + 0x20) == OrigNblk + NU) DPMI_StoreB(lol + 0x20, (uint8_t)OrigNblk);
+    }
+    __asm__ __volatile__("sti");
+    NU = 0;
+    DPMI_HighFree(SegMem);
+    Seg = 0; SegMem = 0;
+    return 1;
 }

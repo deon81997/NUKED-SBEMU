@@ -15,6 +15,10 @@ BOOL IRQGUARD_Install(uint8_t irq);
 //uninstall
 BOOL IRQGUARD_Uninstall();
 
+//SBEMU /U: vector + our handler + the previous one (far pointers); 0 = not installed
+int IRQGUARD_Info(uint8_t* vec, uint32_t* ours, uint32_t* old);
+//SBEMU /U: vector already given back, free the memory
+void IRQGUARD_Forget(void);
 //enable irq guard
 void IRQGUARD_Enable();
 

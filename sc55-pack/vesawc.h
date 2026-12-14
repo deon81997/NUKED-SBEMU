@@ -13,6 +13,8 @@ void VESAWC_Init(int value, int given, void (*log)(const char* fmt, ...));
 
 /* one line for SBDIAG: "on (...)", "off (...)" or "unavailable - reason"; returns 1 on, 0 off, -1 unavailable */
 int VESAWC_Status(char* out, int size);
+/* SBEMU /U: the MTRR SBEMU set at start-up given back (1), 0 = it set none */
+int VESAWC_Unload(char* out, int size);
 
 #ifdef __cplusplus
 }

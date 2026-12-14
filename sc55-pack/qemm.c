@@ -196,8 +196,8 @@ BOOL QEMM_Install_IOPortTrap(QEMM_IODT* inputp iodt, uint16_t count, QEMM_IOPT* 
         r.w.ax = 0x1A06;
         if(DPMI_CallRealModeRETF(&r) != 0 || (r.w.flags&CPU_CFLAG))
             return FALSE;
-        QEMM_OldCallbackIP = r.w.es;
-        QEMM_OldCallbackCS = r.w.di;
+        QEMM_OldCallbackCS = r.w.es;   /* QPI 1A06h: ES:DI = the callback (was stored swapped: chaining to and */
+        QEMM_OldCallbackIP = r.w.di;   /* restoring a previous QPI user's callback went to DI:ES) */
         //_LOG("QEMM old callback: %04x:%04x\n",r.w.es, r.w.di);
 
         if(QEMM_DOSMEM == 0)
@@ -355,3 +355,36 @@ uint8_t QEMM_UntrappedIO_Read(uint16_t port)
     }
 }
 
+
+/* ---- SBEMU /U (sbemu/unload.c): is the QPI port-trap callback still ours, take every trap and the callback away ---- */
+BOOL QEMM_CallbackOurs(void)
+{
+    DPMI_REG r = {0};
+    if(QEMM_IODT_header.next == NULL || !QEMM_DOSMEM) return TRUE;    /* no trap installed: nothing to check */
+    r.w.cs = QEMM_EntryCS; r.w.ip = QEMM_EntryIP; r.w.ax = 0x1A06;
+    if(DPMI_CallRealModeRETF(&r) != 0 || (r.w.flags&CPU_CFLAG)) return FALSE;
+    return r.w.es == (uint16_t)QEMM_DOSMEM && r.w.di == 4+2;
+}
+int QEMM_UninstallAll(void)
+{
+    int n = 0;
+    while(QEMM_IODT_header.next)
+    {
+        QEMM_IOPT t;
+        QEMM_IODT_LINK* l = QEMM_IODT_header.next;
+        while(l->next) l = l->next;                                    /* newest first */
+        t.memory = (uintptr_t)l; t.handle = 0;
+        QEMM_Uninstall_IOPortTrap(&t);
+        ++n;
+    }
+    return n;
+}
+void QEMM_Shutdown(void)
+{
+    if(QEMM_DOSMEM)
+    {
+        /* its real-mode callback goes with SBEMU's DPMI client (HDPMI restores the client data on exit) */
+        DPMI_HighFree(QEMM_DOSMEM);
+        QEMM_DOSMEM = 0;
+    }
+}

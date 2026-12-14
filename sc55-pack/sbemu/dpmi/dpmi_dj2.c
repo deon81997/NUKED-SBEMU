@@ -194,8 +194,10 @@ static void DPMI_InitFlat()
     DPMI_DSLimit = __dpmi_get_segment_limit(_my_ds());
 }
 
+uint16_t DPMI_MainDS;    /* the program's own DS (an interrupt handler runs on the DS alias): SBEMU /U's exit */
 void DPMI_Init(void)
 {
+    DPMI_MainDS = _my_ds();
     atexit(&DPMI_Shutdown);
     //signal(SIGINT, sig_handler);
     signal(SIGABRT, sig_handler);

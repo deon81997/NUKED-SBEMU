@@ -335,6 +335,7 @@ static uint32_t g_seg;          /* driver segment */
 static uint32_t g_indos_lin;
 static uint32_t g_dosbuf_lin;
 static uint16_t g_dosbuf_seg;
+static uint32_t g_dosbuf_mem;            /* selector << 16 | segment (DPMI_DOSMalloc), for SBEMU /U */
 static uint16_t g_own_psp;
 static uint16_t g_handle = 0xFFFF;
 static int g_pos_valid;
@@ -539,6 +540,7 @@ int CDLINK_Init(int gain_percent)
     seg_dos = DPMI_DOSMalloc((DOSBUF_BYTES + 15) / 16);
     if (!seg_dos) return 0;
     g_dosbuf_seg = (uint16_t)(seg_dos & 0xFFFF);
+    g_dosbuf_mem = seg_dos;
     g_dosbuf_lin = (uint32_t)g_dosbuf_seg << 4;
     g_own_psp = dos_get_psp();
 
@@ -592,5 +594,12 @@ void CDLINK_Shutdown(void)
     DPMI_StoreB(g_box_lin + CDLINK_BOX_STATE, 0);
     CDLINK_EngineDestroy(g_eng);
     g_eng = NULL;
+}
+/* SBEMU /U: detach from uCDD, close the image, free the DOS buffer */
+void CDLINK_Unload(void)
+{
+    CDLINK_Shutdown();
+    io_close(NULL);
+    if (g_dosbuf_mem) { DPMI_DOSFree(g_dosbuf_mem); g_dosbuf_mem = 0; g_dosbuf_seg = 0; }
 }
 #endif

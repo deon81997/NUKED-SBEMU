@@ -90,3 +90,22 @@ void IRQGUARD_Disable()
     if(IRQGUARD_Installed)
         DPMI_StoreB(DPMI_SEGOFF2L(IRQGUARD_DOSMEM, IRQGUARD_BYTE_LOC), 0);
 }
+/* SBEMU /U (sbemu/unload.c): the vector, our handler (seg:off) and the one before us; 0 = not installed */
+int IRQGUARD_Info(uint8_t* vec, uint32_t* ours, uint32_t* old)
+{
+    if(!IRQGUARD_Installed) return 0;
+    *vec = (uint8_t)IRQGUARD_Handle.n;
+    *ours = ((uint32_t)(uint16_t)IRQGUARD_DOSMEM << 16) | (IRQGUARD_BYTE_LOC + 1);
+    *old = ((uint32_t)IRQGUARD_Handle.old_rm_cs << 16) | IRQGUARD_Handle.old_rm_offset;
+    return 1;
+}
+/* the vector was given back by the caller: only free the memory */
+void IRQGUARD_Forget(void)
+{
+    if(!IRQGUARD_Installed) return;
+    memset(&IRQGUARD_Handle, 0, sizeof(IRQGUARD_Handle));
+    DPMI_HighFree(IRQGUARD_DOSMEM);
+    IRQGUARD_DOSMEM = 0;
+    IRQGUARD_Installed = 0;
+    IRQGUARD_IRQ = 0xFF;
+}

@@ -34,6 +34,7 @@ typedef struct QEMM_IODT_LINK
     int count;
     struct QEMM_IODT_LINK* prev; //observer
     struct QEMM_IODT_LINK* next; //observer
+    uint32_t handle; //HDPMI trap handle (hdpmipt.c), for SBEMU /U
 }QEMM_IODT_LINK;
 
 //get QEMM version
@@ -45,6 +46,12 @@ BOOL QEMM_GetIOPrtTrap_Context(DPMI_REG* regs); //get trap context, must be in p
 BOOL QEMM_Install_IOPortTrap(QEMM_IODT* inputp iodt, uint16_t count, QEMM_IOPT* outputp iopt);
 
 BOOL QEMM_Uninstall_IOPortTrap(QEMM_IOPT* inputp iopt);
+
+/* SBEMU /U: the QPI callback still ours (TRUE also when no trap is set), remove every trap (count), free the
+ * real-mode wrapper and its callback */
+BOOL QEMM_CallbackOurs(void);
+int QEMM_UninstallAll(void);
+void QEMM_Shutdown(void);
 
 void QEMM_UntrappedIO_Write(uint16_t port, uint8_t value);
 uint8_t QEMM_UntrappedIO_Read(uint16_t port);

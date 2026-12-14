@@ -247,3 +247,16 @@ int VESAWC_Status(char* out, int size)
     snprintf(out, size, "off (possible: SBEMU /VWC:1 would use free MTRR %d; %s; %s)", i, w, vwc_mm());
     return 0;
 }
+
+/* SBEMU /U (resident side): give back the MTRR this SBEMU set at start-up (nothing if it set none) */
+int VESAWC_Unload(char* out, int size)
+{
+    if(WC.changed < 0) { snprintf(out, size, "no MTRR set by SBEMU"); return 0; }
+    {
+        int i = WC.changed;
+        wc_restore();
+        WC.changed = -1;
+        snprintf(out, size, "MTRR %d given back", i);
+    }
+    return 1;
+}

@@ -241,6 +241,7 @@ BOOL DPMI_TSR(void);
 void DPMI_SetAddressing(DPMI_ADDRESSING* inputp newaddr, DPMI_ADDRESSING* outputp oldaddr);
 
 void DPMI_Init(void);
+extern uint16_t DPMI_MainDS;   /* DS at DPMI_Init (SBEMU /U) */
 //void DPMI_Shutdown(void); auto called atexit
 
 #if defined(__WC__)

@@ -130,6 +130,7 @@ SBEMU_SRC := sbemu/dbopl.cpp \
 	     sbemu/cdlink.c \
 	     sbemu/usbdisk.c \
 	     sbemu/usbredir.c sbemu/fsread/exfat.c sbemu/fsread/ntfs.c \
+	     sbemu/unload.c \
 	     qemm.c \
 	     utility.c \
 	     hdpmipt.c \

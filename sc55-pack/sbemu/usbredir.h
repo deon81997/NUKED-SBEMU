@@ -13,5 +13,8 @@ const char* USBREDIR_Msg(void);
 /* SBEMU unload: the stub chains everything from then on, the drives' CDS entries are marked invalid and INT 2Fh
  * is given back if nobody hooked it after us. */
 void USBREDIR_Uninstall(void);
+uint32_t USBREDIR_DriveMask(void);  /* SBEMU /U: our letters */
+int USBREDIR_Vec(uint32_t* ours, uint32_t* old);   /* SBEMU /U: our INT 2Fh handler + the previous one */
+int USBREDIR_Remove(void);          /* SBEMU /U: INT 2Fh given back by the caller: letters back, memory freed */
 
 #endif

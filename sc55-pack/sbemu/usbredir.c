@@ -52,6 +52,8 @@ static RFile FL[UR_FILES];
 static RFind FD[UR_FINDS];
 static uint32_t Ids, Age;
 static uint16_t Seg;
+static uint32_t SegMem;         /* DPMI_HighMalloc's value (XMS UMB marker kept), for SBEMU /U */
+static uint8_t SavedCds[UR_UNITS][UR_CDS];   /* our letters' CDS entries before we took them */
 static uint32_t Cb, Sda, CdsBase;
 static DPMI_REG Reg;
 static char Letters[3 * UR_UNITS + 1], Msg[120];
@@ -600,7 +602,8 @@ int USBREDIR_Install(void)
     if (i < NR) { while (NR > i) free(RU[--NR]); }
     if (!NR) { sprintf(Msg, "no free drive letter (LASTDRIVE=%c)", 'A' + lastdrive - 1); return 0; }
 
-    Seg = (uint16_t)DPMI_HighMalloc((UR_STUB + 15) / 16, TRUE);
+    SegMem = DPMI_HighMalloc((UR_STUB + 15) / 16, TRUE);
+    Seg = (uint16_t)SegMem;
     Cb = DPMI_AllocateRMCB_RETF(&UR_Req, &Reg);
     if (!Seg || !Cb) { while (NR) free(RU[--NR]); strcpy(Msg, "no memory for the redirector stub"); return 0; }
     typedef char stub_fits[sizeof USBREDIR_Stub <= UR_STUB ? 1 : -1]; (void)sizeof(stub_fits);
@@ -618,6 +621,7 @@ int USBREDIR_Install(void)
     for (i = 0; i < NR; ++i)
     {
         uint32_t c = CdsBase + RU[i]->drive * UR_CDS;
+        DPMI_LMemcpy(DPMI_PTR2L(SavedCds[i]), c, UR_CDS);    /* for SBEMU /U */
         DPMI_LMemset(c, 0, UR_CDS);
         DPMI_StoreB(c + 0, (uint8_t)('A' + RU[i]->drive)); DPMI_StoreB(c + 1, ':'); DPMI_StoreB(c + 2, '\\');
         DPMI_StoreD(c + 0x45, 0);                               /* no DPB */
@@ -650,4 +654,35 @@ void USBREDIR_Uninstall(void)
     if (DPMI_LoadD(0x2F * 4) == ((uint32_t)Seg << 16 | 0x40)) DPMI_StoreD(0x2F * 4, DPMI_LoadD(base_lin()));
     __asm__ __volatile__("sti");
     NR = 0;
+}
+
+/* ---- SBEMU /U ---- */
+uint32_t USBREDIR_DriveMask(void)
+{
+    uint32_t m = 0;
+    int i;
+    for (i = 0; i < NR; ++i) if (RU[i]->drive < 32) m |= 1UL << RU[i]->drive;
+    return m;
+}
+/* our INT 2Fh handler and the one before it (far pointers); 0 = not installed */
+int USBREDIR_Vec(uint32_t* ours, uint32_t* old)
+{
+    if (!Seg) return 0;
+    *ours = (uint32_t)Seg << 16 | 0x40;
+    *old = DPMI_LoadD(base_lin());
+    return 1;
+}
+/* INT 2Fh already given back by the caller: letters back as they were, memory freed. 1 = done */
+int USBREDIR_Remove(void)
+{
+    int i;
+    if (!Seg) return 0;
+    __asm__ __volatile__("cli");
+    DPMI_StoreD(base_lin() + 0x04, 0);                          /* stub: chain everything */
+    for (i = 0; i < NR; ++i) DPMI_LMemcpy(CdsBase + RU[i]->drive * UR_CDS, DPMI_PTR2L(SavedCds[i]), UR_CDS);
+    __asm__ __volatile__("sti");
+    while (NR) free(RU[--NR]);
+    DPMI_HighFree(SegMem);
+    Seg = 0; SegMem = 0;
+    return 1;
 }

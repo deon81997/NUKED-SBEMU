@@ -240,6 +240,7 @@ BOOL HDPMIPT_Install_IOPortTrap(uint16_t start, uint16_t end, QEMM_IODT* inputp 
     newlink->count = count;
     newlink->prev = HDPMIPT_IODT_Link;
     newlink->next = NULL;
+    newlink->handle = handle;
     HDPMIPT_IODT_Link->next = newlink;
     HDPMIPT_IODT_Link = newlink;
     iopt->memory = (uintptr_t)newlink;
@@ -477,4 +478,21 @@ BOOL HDPMIPT_GetInterrupContext(INTCONTEXT* context)
     );
     //DBG_DumpREG(&context->regs);
     return TRUE;
+}
+
+/* SBEMU /U (sbemu/unload.c): every HDPMI port trap away, newest first; count */
+int HDPMIPT_UninstallAll(void)
+{
+    int n = 0;
+    while(HDPMIPT_IODT_header.next)
+    {
+        QEMM_IOPT t;
+        QEMM_IODT_LINK* l = HDPMIPT_IODT_header.next;
+        while(l->next) l = l->next;
+        t.memory = (uintptr_t)l;
+        t.handle = l->handle;
+        HDPMIPT_Uninstall_IOPortTrap(&t);
+        ++n;
+    }
+    return n;
 }

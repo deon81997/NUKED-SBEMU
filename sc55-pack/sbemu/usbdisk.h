@@ -13,6 +13,8 @@ const char* USBDISK_Msg(void);            /* what happened at install (one line)
 /* SBEMU unload: the drives answer "not ready" from then on and their CDS entries are marked invalid (the
  * stub stays: DOS cannot unlink a device safely). */
 void USBDISK_Uninstall(void);
+uint32_t USBDISK_DriveMask(void);   /* SBEMU /U: our letters, bit 0 = A: */
+int USBDISK_Remove(void);           /* SBEMU /U: out of DOS completely, memory freed */
 
 void USBDISK_RedirNote(int i, int drive, int type, const char* name);   /* usbredir.c -> USBDRV */
 #endif

@@ -41,6 +41,10 @@
 #include "dbglink.h"
 #include "irqguard.h"
 #include "vesawc.h"
+#include "sbemu/unload.h"
+#include <stubinfo.h>
+#include <crt0.h>
+#include "vesawc.h"
 #include "utility.h"
 
 #include <au_cards/au_cards.h>
@@ -50,6 +54,10 @@ static const char *
 PROGNAME = "SBEMU";
 
 static BOOL MAIN_TSRed;
+/* SBEMU /U (sbemu/unload.c): set while the resident copy takes itself out (MAIN_Cleanup then does nothing) */
+static BOOL MAIN_Unloaded;
+static uint16_t MAIN_PicMask0;          /* PIC mask before SBEMU touched the card's IRQ */
+static char MAIN_BlasterOld[128];       /* BLASTER before SBEMU set it ("\1" = there was none) */
 
 #ifndef MAIN_SBEMU_VER
 #define MAIN_SBEMU_VER "1.0 beta3"
@@ -1480,6 +1488,10 @@ static void MAIN_CPrintf(int color, const char* fmt, ...);
 static void MAIN_SetBlasterEnv(struct MAIN_OPT* opt) //alter BLASTER env.
 {
     char buf[256];
+    {   /* SBEMU /U puts it back */
+        const char* o = getenv("BLASTER");
+        snprintf(MAIN_BlasterOld, sizeof MAIN_BlasterOld, "%s", o && *o ? o : "\1");
+    }
     if(opt[OPT_TYPE].value != 6) //T5 not working for some games, should use T4 for SBPro (t=4/5)
         sprintf(buf, "A%x I%x D%x P%x T%x", opt[OPT_ADDR].value, opt[OPT_IRQ].value, opt[OPT_DMA].value, opt[OPT_MPUADDR].value, opt[OPT_TYPE].value == 5 ? 4 : opt[OPT_TYPE].value);
     else
@@ -1744,6 +1756,7 @@ static HDPMIPT_IRQRoutedHandle OldRoutedHandle7 = HDPMIPT_IRQRoutedHandle_Defaul
 static HDPMIPT_IRQRoutedHandle OldRoutedHandle9 = HDPMIPT_IRQRoutedHandle_Default;
 static void MAIN_Cleanup()
 {
+    if(MAIN_Unloaded) return;   /* SBEMU /U already undid everything (MAIN_Unload) */
     if(MAIN_JOY_RM) { QEMM_Uninstall_IOPortTrap(&MAIN_JOY_IOPT); MAIN_JOY_RM = FALSE; }
     if(MAIN_JOY_PM) { HDPMIPT_Uninstall_IOPortTrap(&MAIN_JOY_IOPT_PM); MAIN_JOY_PM = FALSE; }
     if(MAIN_KBC_RM) { QEMM_Uninstall_IOPortTrap(&MAIN_KBC_IOPT); MAIN_KBC_RM = FALSE; }
@@ -1816,6 +1829,14 @@ static void MAIN_PrintRomsetName(const char* name, void* user)
 
 int main(int argc, char* argv[])
 {
+    /* SBEMU /U: unload the resident SBEMU (sbemu/unload.c). Nothing else runs: no log, no card, no traps. */
+    for(int i = 1; i < argc; ++i)
+        if(stricmp(argv[i], "/U") == 0)
+        {
+            if(argc != 2) { printf("SBEMU /U takes no other options.\n"); return 1; }
+            DPMI_Init();
+            return UNLOAD_Main();
+        }
     /* SBEMU /PADLOG only asks the loaded SBEMU: it must not overwrite that one's start-up log and SBDETAIL.TXT */
     int padlog_only = 0;
     for(int i = 1; i < argc; ++i) if(strnicmp(argv[i], "/PADLOG", 7) == 0) padlog_only = 1;
@@ -2595,6 +2616,7 @@ int main(int argc, char* argv[])
     }
 
     _LOG("sound card IRQ: %d\n", aui.card_irq);
+    MAIN_PicMask0 = PIC_GetIRQMask();   /* SBEMU /U gives the card's IRQ line back as it was */
     PIC_MaskIRQ(aui.card_irq);
     AU_ini_interrupts(&aui);
     int samplerate = MAIN_Options[OPT_RATE].value;
@@ -2907,6 +2929,7 @@ int main(int argc, char* argv[])
     MAIN_DetClose(PM_ISR && RM_ISR && TSR_ISR && QEMMInstalledVDMA && QEMMInstalledVIRQ && QEMMInstalledSB && HDPMIInstalledSB
         ? "start-up finished, going resident" : "a trap or handler failed (see Traps above)");
     MAIN_TSRed = TRUE;
+    UNLOAD_Snapshot((uint16_t)(_go32_info_block.linear_address_of_original_psp >> 4));   /* SBEMU /U: who was there before */
     if(!PM_ISR || !RM_ISR || !TSR_ISR
     || !QEMMInstalledVDMA || !QEMMInstalledVIRQ || !QEMMInstalledSB
     || !HDPMIInstalledVDMA1 || !HDPMIInstalledVDMA2 || !HDPMIInstalledVDMA3 || !HDPMIInstalledVHDMA1 || !HDPMIInstalledVHDMA2 || !HDPMIInstalledVHDMA3
@@ -3607,6 +3630,157 @@ void MAIN_TSR_InstallationCheck()
     }
 }
 
+/* ---- SBEMU /U, resident side (sbemu/unload.c explains the whole way) -----------------------------------------------
+ * Install order (main): INT 21h stub (pad layouts, while reading options) -> sound card init (DMA buffer, AU_init) ->
+ * QEMM/HDPMI port traps (VDMA, VIRQ, SB, OPL, MPU) -> INT 2Dh AMIS + DOS id string -> card IRQ masked, PM + RM ISR,
+ * IRQ guard, IRQ routing (+ lock), card unmasked + started -> CD link + INT 28h, INT 1Ch watchdog, flight recorder
+ * -> PC speaker traps -> USB (controllers, INT 15h stub, joystick / KBC traps, USB disk, redirector + INT 2Fh) ->
+ * port 60h key trap -> resident. /VWC (MTRR) happens before all of it. MAIN_Unload goes the other way round. */
+static uint32_t MAIN_Far(uint16_t seg, uint16_t off) { return ((uint32_t)seg << 16) | off; }
+static uint16_t MAIN_SelfPsp(void) { return (uint16_t)(_go32_info_block.linear_address_of_original_psp >> 4); }
+/* every real-mode vector SBEMU set: number, ours, the one before, name */
+typedef struct { int vec; uint32_t ours, old; const char* what; } MAIN_UVec;
+static int MAIN_UnloadVecs(MAIN_UVec* v)
+{
+    int n = 0;
+    uint8_t gv; uint32_t go, gold;
+    v[n++] = (MAIN_UVec){ MAIN_TSR_INT, MAIN_Far(MAIN_TSRIntHandle.wrapper_cs, (uint16_t)MAIN_TSRIntHandle.wrapper_offset),
+        MAIN_Far(MAIN_TSRIntHandle.old_rm_cs, MAIN_TSRIntHandle.old_rm_offset), "AMIS" };
+#if MAIN_INSTALL_RM_ISR
+    if(MAIN_IntHandleRM.wrapper_cs)
+        v[n++] = (MAIN_UVec){ MAIN_IntHandleRM.n, MAIN_Far(MAIN_IntHandleRM.wrapper_cs, (uint16_t)MAIN_IntHandleRM.wrapper_offset),
+            MAIN_Far(MAIN_IntHandleRM.old_rm_cs, MAIN_IntHandleRM.old_rm_offset), "sound card IRQ" };
+#endif
+    if(IRQGUARD_Info(&gv, &go, &gold)) v[n++] = (MAIN_UVec){ gv, go, gold, "SB IRQ guard" };
+    if(MAIN_Int28On) v[n++] = (MAIN_UVec){ 0x28, MAIN_Far(MAIN_Int28Handle.wrapper_cs, (uint16_t)MAIN_Int28Handle.wrapper_offset),
+        MAIN_Far(MAIN_Int28Handle.old_rm_cs, MAIN_Int28Handle.old_rm_offset), "DOS idle" };
+    if(MAIN_Int1COn) v[n++] = (MAIN_UVec){ 0x1C, MAIN_Far(MAIN_Int1CHandle.wrapper_cs, (uint16_t)MAIN_Int1CHandle.wrapper_offset),
+        MAIN_Far(MAIN_Int1CHandle.old_rm_cs, MAIN_Int1CHandle.old_rm_offset), "timer tick" };
+    if(MAIN_I15Lin) v[n++] = (MAIN_UVec){ 0x15, MAIN_Far((uint16_t)(MAIN_I15Lin >> 4), 0x20), DPMI_LoadD(MAIN_I15Lin), "BIOS joystick / PS/2 mouse" };
+    if(MAIN_I21Lin) v[n++] = (MAIN_UVec){ 0x21, MAIN_Far((uint16_t)(MAIN_I21Lin >> 4), MAIN_I21_ENTRY), DPMI_LoadD(MAIN_I21Lin), "pad layouts" };
+    if(USBREDIR_Vec(&go, &gold)) v[n++] = (MAIN_UVec){ 0x2F, go, gold, "USB exFAT/NTFS drives" };
+    return n;
+}
+/* can it go? 1 = yes; 0 = why says why (nothing has been changed) */
+static int MAIN_UnloadCheck(uint16_t caller, char* why, int n)
+{
+    MAIN_UVec v[12];
+    int nv = MAIN_UnloadVecs(v), i;
+    char name[24];
+    if(UNLOAD_Windows()) { snprintf(why, n, "Windows is running: SBEMU can only be unloaded from plain DOS"); return 0; }
+    if(!UNLOAD_CallerAtPrompt(caller, why, n)) return 0;
+    if(MAIN_PadOn && MAIN_PadDepth > 1)
+    { snprintf(why, n, "%d programs are running (SBEMU /U must be started at the DOS prompt)", MAIN_PadDepth); return 0; }
+    for(i = 0; i < nv; ++i) if(!UNLOAD_VecOurs(v[i].vec, v[i].ours, why, n, v[i].what)) return 0;
+    {   /* the sound card's protected-mode handler */
+        __dpmi_paddr pa;
+        __dpmi_get_protected_mode_interrupt_vector(MAIN_IntHandlePM.n, &pa);
+        if(pa.selector != MAIN_IntHandlePM.wrapper_cs || pa.offset32 != MAIN_IntHandlePM.wrapper_offset)
+        { snprintf(why, n, "a protected-mode program hooked the sound card's IRQ %d after SBEMU", aui.card_irq); return 0; }
+    }
+    if(MAIN_QEMM_Present && !QEMM_CallbackOurs())
+    { snprintf(why, n, "another program took JEMM/QEMM's port trap callback (QPI) after SBEMU"); return 0; }
+    if(UNLOAD_LaterTsr(MAIN_SelfPsp(), caller, name, sizeof name))
+    { snprintf(why, n, "%s was loaded after SBEMU and is still in memory: remove it first (or reboot)", name); return 0; }
+    if(UNLOAD_DrivesBusy(USBDISK_DriveMask() | USBREDIR_DriveMask(), why, n)) return 0;
+    return 1;
+}
+/* everything undone, newest first; then the DPMI client ends (exit). Called from the stub (AMIS 0Ch) only. */
+static void MAIN_Unload(void)
+{
+    MAIN_UVec v[12];
+    int nv = MAIN_UnloadVecs(v), i;
+    uint16_t self = MAIN_SelfPsp();
+    char t[120];
+
+    MAIN_Unloaded = TRUE;
+    CLIS();
+    PIC_MaskIRQ(aui.card_irq);                      /* no more sound interrupts: USB polling + mixing stop here */
+    MAIN_JOY_On = FALSE;
+    STIL();
+    DIAG_KeyTrap(0);
+    /* USB: drives out of DOS, then the controllers stopped (USB MIDI queue sent, sticks synced) */
+    for(i = 0; i < nv; ++i) if(v[i].vec == 0x2F) UNLOAD_VecRestore(0x2F, v[i].ours, v[i].old);
+    USBREDIR_Remove();
+    USBDISK_Remove();
+    USBPAD_Shutdown();
+#ifdef USBPAD_HAVE_GIVEBACK
+    USBPAD_GiveBack();                              /* BIOS legacy USB (keyboard emulation) gets its controllers back */
+#endif
+    if(MAIN_I15Lin)
+    {   /* BIOS joystick off; a PS/2 mouse driver's handler goes back to the BIOS directly (the stub sat in between) */
+        uint32_t drv = DPMI_LoadD(MAIN_I15Lin + 16);
+        DPMI_StoreB(MAIN_I15Lin + 8, 0);
+        for(i = 0; i < nv; ++i) if(v[i].vec == 0x15) UNLOAD_VecRestore(0x15, v[i].ours, v[i].old);
+        if(drv)
+        {
+            DPMI_REG r = {0};
+            r.w.ax = 0xC207; r.w.es = (uint16_t)(drv >> 16); r.w.bx = (uint16_t)drv;
+            DPMI_CallRealModeINT(0x15, &r);
+        }
+        UNLOAD_FreeHigh(MAIN_I15Lin >> 4);
+        MAIN_I15Lin = 0;
+    }
+    if(MAIN_I21Lin)
+    {   /* the stub is running SBEMU /U's EXEC right now: its "program ended" callback becomes an IRET of its own;
+         * its memory is freed but still read once more on the way back (nothing allocates DOS memory before that) */
+        int k;
+        for(k = MAIN_I21_ENTRY; k < (int)sizeof(MAIN_I21Stub) && MAIN_I21Stub[k] != 0xCF; ++k) {}
+        DPMI_StoreB(MAIN_I21Lin + 8, 0);
+        if(k < (int)sizeof(MAIN_I21Stub)) DPMI_StoreD(MAIN_I21Lin + 4, MAIN_Far((uint16_t)(MAIN_I21Lin >> 4), (uint16_t)k));
+        for(i = 0; i < nv; ++i) if(v[i].vec == 0x21) UNLOAD_VecRestore(0x21, v[i].ours, v[i].old);
+        UNLOAD_FreeHigh(MAIN_I21Lin >> 4);
+        MAIN_I21Lin = 0; MAIN_PadOn = FALSE;
+    }
+    /* IRQ routing back, then the vectors of the card's IRQ, the IRQ guard, INT 28h, INT 1Ch */
+    HDPMIPT_LockIRQRouting(FALSE);
+    if(OldRoutedHandle.valid) HDPMIPT_InstallIRQRoutedHandlerH(aui.card_irq, &OldRoutedHandle);
+    if(OldRoutedHandle5.valid) HDPMIPT_InstallIRQRoutedHandlerH(5, &OldRoutedHandle5);
+    if(OldRoutedHandle7.valid) HDPMIPT_InstallIRQRoutedHandlerH(7, &OldRoutedHandle7);
+    if(OldRoutedHandle9.valid) HDPMIPT_InstallIRQRoutedHandlerH(9, &OldRoutedHandle9);
+    {
+        __dpmi_paddr pa;
+        pa.selector = MAIN_IntHandlePM.old_cs; pa.offset32 = MAIN_IntHandlePM.old_offset;
+        __dpmi_set_protected_mode_interrupt_vector(MAIN_IntHandlePM.n, &pa);
+    }
+    for(i = 0; i < nv; ++i)
+        if(v[i].vec != MAIN_TSR_INT && v[i].vec != 0x2F && v[i].vec != 0x15 && v[i].vec != 0x21)
+            UNLOAD_VecRestore(v[i].vec, v[i].ours, v[i].old);
+    IRQGUARD_Forget();
+    MAIN_Int28On = MAIN_Int1COn = FALSE; MAIN_WdOn = FALSE;
+    /* CD-Audio link, then the sound card itself */
+    CDLINK_Unload(); MAIN_CdlOn = FALSE;
+    AU_stop(&aui);
+    AU_close(&aui, &fm_aui, &mpu401_aui);
+    /* every port trap (SB, DMA, PIC, OPL, MPU, PC speaker, joystick, keyboard controller) */
+    QEMM_UninstallAll();
+    QEMM_Shutdown();
+    HDPMIPT_UninstallAll();
+    VESAWC_Unload(t, sizeof t);
+    {   /* the card's IRQ line as it was before SBEMU */
+        uint16_t m = PIC_GetIRQMask(), bit = (uint16_t)(1u << aui.card_irq);
+        PIC_SetIRQMask((uint16_t)((m & ~bit) | (MAIN_PicMask0 & bit)));
+    }
+    /* AMIS last: we are inside it */
+    if(MAIN_ISR_DOSID) { DPMI_HighFree(MAIN_ISR_DOSID); MAIN_ISR_DOSID = 0; }
+    UNLOAD_VecRestore(v[0].vec, v[0].ours, v[0].old);
+    /* DOS: files of SBEMU's PSP closed, every DOS block it owns freed (DMA buffers, stubs, the PSP itself) */
+    UNLOAD_CloseHandles(self);
+    UNLOAD_DosOwned(self, 1);
+    /* end the DPMI client (upstream 74517bc): DJGPP's exit uses the stub selector's memory as its real-mode stack -
+     * ours was given back with the PSP, so it gets the stub's spare 1.25 KB (DS:BX); the interrupt stack alias goes
+     * away in exit, so back to the program's own DS/ES/SS first */
+    __dpmi_set_segment_base_address(_stubinfo->ds_selector, ((uint32_t)MAIN_TSRREG.w.ds << 4) + MAIN_TSRREG.w.bx);
+    __dpmi_set_segment_base_address(_stubinfo->cs_selector, ((uint32_t)MAIN_TSRREG.w.ds << 4) + MAIN_TSRREG.w.bx);
+    __asm__ __volatile__(
+        "movzwl %0, %%eax \n\t"
+        "mov %%eax, %%ds \n\t"
+        "mov %%eax, %%es \n\t"
+        "mov %%eax, %%ss"
+        ::"m"(DPMI_MainDS) :"eax");
+    exit(0);
+}
+
 static void MAIN_TSR_Interrupt()
 {
     if(MAIN_TSRREG.h.ah != MAIN_TSR_INT_FNO)
@@ -3619,6 +3793,34 @@ static void MAIN_TSR_Interrupt()
     //DBG_Log("call tsr\n");
     switch(MAIN_TSRREG.h.al)
     {
+        case UNLOAD_AMIS_CHECK: //SBEMU /U asks: can it go? text into EBX (ECX bytes): reason, then at 256 the old BLASTER
+        {
+            char t[400];
+            uint32_t ext = 0;
+            int k, ok;
+            memset(t, 0, sizeof t);
+            ok = MAIN_UnloadCheck(MAIN_TSRREG.w.dx, t, 250);
+            snprintf(t + 256, sizeof t - 256, "%s", MAIN_BlasterOld[0] ? MAIN_BlasterOld : "\1");
+            if(MAIN_TSRREG.d.ecx) DPMI_LMemcpy(MAIN_TSRREG.d.ebx, DPMI_PTR2L(t), MAIN_TSRREG.d.ecx < sizeof t ? MAIN_TSRREG.d.ecx : sizeof t);
+            for(k = 0; k < 256; ++k) if(__djgpp_memory_handle_list[k].address) ext += __djgpp_memory_handle_size[k];
+            MAIN_TSRREG.d.edx = UNLOAD_DosOwned(MAIN_SelfPsp(), 0);
+            MAIN_TSRREG.d.esi = ext >> 10;
+            MAIN_TSRREG.d.edi = MAIN_SelfPsp();
+            MAIN_TSRREG.h.al = 0;
+            if(ok) MAIN_TSRREG.w.flags &= ~CPU_CFLAG; else MAIN_TSRREG.w.flags |= CPU_CFLAG;
+        }
+        return;
+        case UNLOAD_AMIS_DO: //the /U stub: SBEMU /U has ended, the stub's block is the current PSP (its parent = /U's)
+        {
+            char t[256];
+            if(!MAIN_UnloadCheck(DPMI_LoadW(((uint32_t)MAIN_TSRREG.w.ds << 4) + 0x16), t, sizeof t))
+            {   /* something changed between /U's check and now: stay */
+                MAIN_TSRREG.w.flags |= CPU_CFLAG;
+                return;
+            }
+            MAIN_Unload();      /* does not return */
+        }
+        return;
         case 0x00:  //AMIS installation check
             MAIN_TSRREG.h.al = 0xFF;
             MAIN_TSRREG.w.cx = 0x0100; //bcd version

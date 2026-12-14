@@ -80,6 +80,7 @@ void CDLINK_MixInto(int16_t* pcm, int frames, int rate);
 int CDLINK_NeedsService(void);
 void CDLINK_Service(int idle);   /* 0: after the card's EOI (InDOS must be 0); 1: from INT 28h (InDOS 1) */
 void CDLINK_Shutdown(void);
+void CDLINK_Unload(void);                   /* SBEMU /U: Shutdown + image closed + DOS buffer freed */
 #endif
 
 #endif
