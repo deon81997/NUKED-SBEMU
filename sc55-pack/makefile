@@ -63,6 +63,7 @@ CARDS_SRC := mpxplay/au_cards/ac97_def.c \
 	     mpxplay/au_cards/sc_sbliv.c \
 	     mpxplay/au_cards/sc_via82.c \
 	     mpxplay/au_cards/sc_null.c \
+	     mpxplay/au_cards/sc_usbaud.c \
 	     mpxplay/au_cards/sc_ymf.c \
 
 CTXFI_SRC := drivers/ctxfi/ctsrc.c \
@@ -115,6 +116,7 @@ SBEMU_SRC := sbemu/dbopl.cpp \
 	     sbemu/serial.c \
              sbemu/vpcspeaker.c \
              sbemu/usbpad.c \
+             sbemu/usbaudio.c \
              sbemu/vjoy.c \
              sbemu/vkbc.c \
              sbemu/padmap.c \

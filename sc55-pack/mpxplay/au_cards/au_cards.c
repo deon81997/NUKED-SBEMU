@@ -93,6 +93,9 @@ extern one_sndcard_info WINWAVOUT_sndcard_info;
 #endif
 
 extern one_sndcard_info NON_sndcard_info;
+#ifdef SBEMU
+extern one_sndcard_info USBAUD_sndcard_info;   // beta.136: USB audio, /SC:N only (sc_usbaud.c); keep it last
+#endif
 #ifndef SBEMU
 extern one_sndcard_info WAV_sndcard_info;
 extern one_sndcard_info TST_sndcard_info;
@@ -183,6 +186,8 @@ static one_sndcard_info *all_sndcard_info[]={
  &NON_sndcard_info,
  &TST_sndcard_info,
  &NUL_sndcard_info,
+#else
+ &USBAUD_sndcard_info,
 #endif
  NULL
 };

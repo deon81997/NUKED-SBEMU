@@ -373,9 +373,16 @@ static void trace(const char* f, ...)
 }
 const char* USBPAD_Trace(void) { return Trace; }
 
+static void iso_tick(void);              /* USB audio stream (see "USB audio" below) */
+static int  iso_holds(int h);
+static void iso_dev_gone(int di);
+static void iso_hc_reset(int h);
+static void iso_cmd_event(uint32_t ph);
+static int  iso_x_event(int slot, int ep, int cc, uint32_t trb, uint32_t res);
+static void iso_service(void);
 static inline uint64_t tsc(void) { uint32_t lo, hi; __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi)); return ((uint64_t)hi << 32) | lo; }
 static uint64_t us2c(uint32_t us) { return Cps * us / 1000000ULL; }
-static void wait_us(uint32_t us) { uint64_t e = tsc() + us2c(us); while (tsc() < e) {} }
+static void wait_us(uint32_t us) { uint64_t e = tsc() + us2c(us); while (tsc() < e) iso_tick(); }   /* the stream goes on meanwhile */
 
 /* CPU cache vs. the USB controller's DMA. The controller should see memory coherently (it snoops),
  * but on the D810 (ICH6 UHCI) it acted on descriptors the CPU had written and the CPU kept seeing its own
@@ -846,6 +853,7 @@ static void uhci_run(int i, int on)
     uint16_t io = h->io;
     int n;
     if (h->type != T_UHCI || h->run == on) return;
+    if (!on && iso_holds(i)) return;                /* USB audio: its frames (and the card IRQ) go on */
     h->run = on;
     if (on)
     {
@@ -923,6 +931,7 @@ static int ohci_reset(int i)
     if (w < 20) w = 20;
     if (w > 100) w = 100;
     wait_us(w * 1000);
+    iso_hc_reset(i);                              /* a reset at run time (stopped OHCI): the audio stream back in */
     return 1;
 }
 
@@ -956,6 +965,7 @@ static uint32_t ring_deq(const Ring* r) { return (r->ph + r->enq * 16) | (r->cyc
 
 /* drain the event ring of controller h */
 static volatile int XEvBusy;            /* x_events running (the interrupt's light step skips it meanwhile) */
+static volatile int XCmdIn;             /* x_cmd waiting for its command (USB audio's NOOP beat stays off the ring) */
 static void x_events(int h)
 {
     XHC* x = HC[h].x;
@@ -972,9 +982,11 @@ static void x_events(int h)
         if ((ctl & 1) != (uint32_t)x->evcyc || guard++ > XEVT_TRBS) break;
         type = (int)TRB_GTYPE(ctl); cc = (int)(e[2] >> 24); slot = (int)(ctl >> 24); ep = (int)((ctl >> 16) & 0x1F);
         if (type == TT_EV_CMD && e[0] == XCmdPh) { XCmdCC = cc; XCmdSlot = slot; XCmdDone = 1; }
+        else if (type == TT_EV_CMD) iso_cmd_event(e[0]);
         else if (type == TT_EV_XFER)
         {
             if (ep == 1) { XCtlCC = cc; XCtlDone = 1; }
+            else if (iso_x_event(slot, ep, cc, e[0], e[2] & 0xFFFFFF)) {}
             else for (k = 0; k < MAX_PIPE; ++k)
             {
                 Pipe* q = &P[k];
@@ -1008,10 +1020,12 @@ static int x_cmd(int h, uint32_t p0, uint32_t ctl, int* slot)
     XHC* x = HC[h].x;
     uint64_t end = tsc() + us2c(500000);
     XCmdDone = 0;
+    XCmdIn = 1;
     fl(x->inctx, 33 * 64);                                      /* input context, if the command uses one */
     XCmdPh = ring_push(&x->cmd, p0, 0, 0, ctl);
     wr(x->db, 0);
     while (!XCmdDone && tsc() < end) x_events(h);
+    XCmdIn = 0;
     if (!XCmdDone) return -1;
     if (slot) *slot = XCmdSlot;
     return XCmdCC;
@@ -1229,6 +1243,7 @@ static void dev_free(int di)                    /* and everything behind it */
     for (i = 0; i < MAX_DEV; ++i) if (D[i].used && D[i].parent == di) dev_free(i);
     for (i = 0; i < MAX_PIPE; ++i) if (P[i].used && P[i].dev == di) pipe_stop(i);
     msd_gone(di);
+    iso_dev_gone(di);
     if (HC[h].type == T_XHCI && D[di].slot)
     {
         x_cmd(h, 0, TRB_TYPE(TT_DISSLOT) | ((uint32_t)D[di].slot << 24), NULL);
@@ -1633,6 +1648,626 @@ static int control(int di, uint8_t rt, uint8_t req, uint16_t val, uint16_t idx, 
     fl(CBuf, 512);                                                /* read what the device sent, not a cached copy */
     return r;
 }
+
+/* ================================================================== USB audio: the isochronous OUT stream (beta.136)
+ * One stream, on the controller the device is on, part of that controller's one schedule (see usbaudio.c for the
+ * class side and handoff/pending/usb-audio.md for the design):
+ *   UHCI  frame list entry -> [feedback IN TD ->] iso OUT TD -> the pipe QH chain (as before)
+ *   OHCI  last pipe ED -> iso OUT ED -> feedback IN ED (periodic list; iso EDs after the interrupt EDs)
+ *   xHCI  a transfer ring per iso endpoint (Isoch TRBs, "start ASAP")
+ * Every ISO_IOC-th frame asks for an interrupt: the controller's IRQ is SBEMU's card IRQ (4 ms). Nothing here waits:
+ * the service looks at TD status words and the frame counter, keeps ISO_DEPTH frames queued and re-syncs when it was
+ * late. Without a device (unplugged) the frames still pass at the same pace (packets taken out of the ring and
+ * dropped) and the beat goes on: UHCI = the TDs keep running to the old address; OHCI = SOF interrupt;
+ * xHCI = a NOOP command per service, interrupter moderation 4 ms. */
+#define ISO_N     32                    /* TD slots */
+#define ISO_DEPTH 12                    /* frames queued ahead */
+#define ISO_IOC   4                     /* an interrupt every 4 frames */
+#define ISO_MAXP  256                   /* bytes per packet buffer (48 kHz 16-bit stereo = 192..196) */
+#define FB_N      4
+#define A_ED      0x0000                /* OHCI iso OUT ED */
+#define A_FED     0x0020                /* OHCI feedback IN ED */
+#define A_TD      0x0100                /* ISO_N TDs, 32 bytes apart */
+#define A_FTD     0x0500                /* FB_N + 1 feedback TDs */
+#define A_FBUF    0x0600                /* feedback buffers, 16 bytes each */
+#define A_BUF     0x1000                /* ISO_N packet buffers, ISO_MAXP apart (never across a 4K page) */
+#define A_XR      0x3000                /* xHCI iso OUT ring (64 TRBs) */
+#define A_XF      0x3400                /* xHCI feedback ring (16 TRBs) */
+#define A_SIZE    0x4000
+#define TT_ISOCH  20
+#define TT_NOOPCMD 23
+static const USBPAD_AudioOps* AudOps;
+static xmsmem_t AMem;
+static uint8_t* ABase;
+static uint32_t APh;
+#define APHYS(p) (APh + (uint32_t)((volatile uint8_t*)(p) - (volatile uint8_t*)ABase))
+#define ATD(s)  ((volatile uint32_t*)(ABase + A_TD + (s) * 32))
+#define AFTD(s) ((volatile uint32_t*)(ABase + A_FTD + (s) * 32))
+#define ABUF(s) (ABase + A_BUF + (s) * ISO_MAXP)
+static struct
+{
+    int on, hc, dev, attached, addr, ls, ep, mps, fbep, fbmps, fbper, slot, dci, fdci, beat;
+    uint16_t next, fnext, vlast;        /* next frame to queue (OUT / feedback); last frame counted without a device */
+    int head, tail, fh, ft, vinit;
+    uint16_t fr[ISO_N], ffr[FB_N + 1];
+    uint32_t xph[ISO_N], fxph[FB_N + 1];
+    Ring xr, xf;
+    uint32_t noopph; uint64_t noopt;
+    uint32_t frames, late, errors, resyncs, irqs, fbok, fbbad, fbval, gaps, gapmax;
+    uint64_t lastsvc;
+} Iso;
+static volatile int IsoBusy;
+static uint32_t PollN;
+static uint8_t AudCfg[496]; static int AudCfgN;
+
+void USBPAD_SetAudio(const USBPAD_AudioOps* ops) { AudOps = ops; }
+uint32_t USBPAD_PollCount(void) { return PollN; }
+
+static uint32_t iso_mask(int h) { return HC[h].type == T_OHCI ? 0xFFFF : 0x7FF; }
+static uint16_t iso_now(int h)                                  /* the frame the controller is in */
+{
+    switch (HC[h].type)
+    {
+    case T_UHCI: return (uint16_t)(inportw(HC[h].io + U_FRNUM) & 0x7FF);
+    case T_OHCI: return (uint16_t)(ord(h, 0x3C) & 0xFFFF);
+    case T_XHCI: return (uint16_t)((rd(HC[h].x->rt) >> 3) & 0x7FF);   /* MFINDEX: 125 us units */
+    default:     return 0;
+    }
+}
+static int iso_diff(int h, uint16_t a, uint16_t b)               /* a - b, signed, in the controller's frame counter */
+{
+    uint32_t m = iso_mask(h), d = ((uint32_t)a - b) & m;
+    return d > m / 2 ? (int)d - (int)m - 1 : (int)d;
+}
+
+/* the controller's interrupt for the stream: only this reason, only this controller */
+static void iso_irq_on(int h, int on)
+{
+    HCI* c = &HC[h];
+    if (on) PCI_WriteWord(c->bus, c->dev, c->func, 0x04, (uint16_t)(PCI_ReadWord(c->bus, c->dev, c->func, 0x04) & ~0x400));
+    switch (c->type)
+    {
+    case T_UHCI:
+        PCI_WriteWord(c->bus, c->dev, c->func, UHCI_LEGSUP, on ? 0x2000 : 0x8F00);   /* PIRQ on (SMIs stay off) */
+        outportw(c->io + U_STS, 0x03);
+        outportw(c->io + U_INTR, on ? 0x0004 : 0);                                  /* IOC only */
+        break;
+    case T_OHCI:
+        owr(h, O_INTSTS, (1UL << 1) | (1UL << 2));
+        if (on) owr(h, 0x10, (1UL << 31) | (1UL << 1) | (Iso.attached ? 0 : (1UL << 2)));   /* MIE + WDH (+ SOF without a device) */
+        else owr(h, O_INTDIS, (1UL << 31) | (1UL << 1) | (1UL << 2));
+        break;
+    case T_XHCI:
+    {
+        XHC* x = c->x;
+        wr(x->rt + 0x24, on ? 16000 : 0);                       /* IMOD: 4 ms between interrupts at most */
+        wr(x->rt + 0x20, on ? 3 : 1);                           /* IMAN: IE, IP acknowledged */
+        wr(x->op + X_USBCMD, on ? (rd(x->op + X_USBCMD) | (1UL << 2)) : (rd(x->op + X_USBCMD) & ~(1UL << 2)));
+        break;
+    }
+    default: break;
+    }
+}
+
+int USBPAD_IsoIrq(void)
+{
+    int h = Iso.hc, mine = 0;
+    if (!Iso.on || h < 0) return 0;
+    switch (HC[h].type)
+    {
+    case T_UHCI:
+    {
+        uint16_t st = inportw(HC[h].io + U_STS);
+        if (st & 3) { outportw(HC[h].io + U_STS, st & 3); mine = 1; }
+        break;
+    }
+    case T_OHCI:
+    {
+        uint32_t st = ord(h, O_INTSTS) & ((1UL << 1) | (1UL << 2));
+        if (st & (1UL << 1)) HC[h].fl[0x84 / 4] = 0;             /* HccaDoneHead read (not used: TDs are looked at) */
+        if (st) { owr(h, O_INTSTS, st); mine = 1; }
+        break;
+    }
+    case T_XHCI:
+    {
+        XHC* x = HC[h].x;
+        if (rd(x->rt + 0x20) & 1) { wr(x->rt + 0x20, 3); wr(x->op + X_USBSTS, 1UL << 3); mine = 1; }
+        break;
+    }
+    default: break;
+    }
+    if (mine) ++Iso.irqs;
+    return mine;
+}
+
+/* ---- UHCI */
+static void iso_u_queue(int s, uint16_t f, int len)
+{
+    volatile uint32_t* t = ATD(s);
+    int h = Iso.hc, fi = f & 0x3FF, ioc = (f % ISO_IOC) == 0;
+    uint32_t link = PHYS(PQ(h, 0)) | LP_Q;
+    t[0] = link;
+    t[2] = ((uint32_t)((len ? len - 1 : 0x7FF) & 0x7FF) << 21) | ((uint32_t)Iso.ep << 15) | ((uint32_t)Iso.addr << 8) | PID_OUT;
+    t[3] = APHYS(ABUF(s));
+    t[1] = TD_ACTIVE | (1UL << 25) | (ioc ? (1UL << 24) : 0) | (Iso.ls ? TD_LS : 0);
+    fl(ABUF(s), len); fl(t, 16);
+    if (Iso.fbep && (f % Iso.fbper) == 0 && (Iso.ft + 1) % (FB_N + 1) != Iso.fh)
+    {
+        volatile uint32_t* b = AFTD(Iso.ft);
+        b[0] = APHYS(t);
+        b[2] = ((uint32_t)((Iso.fbmps - 1) & 0x7FF) << 21) | ((uint32_t)Iso.fbep << 15) | ((uint32_t)Iso.addr << 8) | PID_IN;
+        b[3] = APHYS(ABase + A_FBUF + Iso.ft * 16);
+        b[1] = TD_ACTIVE | (1UL << 25) | (Iso.ls ? TD_LS : 0);
+        fl(b, 16);
+        Iso.ffr[Iso.ft] = f; Iso.ft = (Iso.ft + 1) % (FB_N + 1);
+        HC[h].fl[fi] = APHYS(b);
+    }
+    else HC[h].fl[fi] = APHYS(t);
+    fl(HC[h].fl + fi, 4);
+}
+static void iso_fb_value(const uint8_t* p, int len)
+{
+    uint32_t v = p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (len > 3 ? (uint32_t)p[3] << 24 : 0);
+    Iso.fbval = v;
+    if (AudOps && AudOps->feedback) AudOps->feedback(v, len);
+}
+static void iso_u_retire(uint16_t now, int all)
+{
+    int h = Iso.hc;
+    uint32_t idle = PHYS(PQ(h, 0)) | LP_Q;
+    while (Iso.fh != Iso.ft && (all || iso_diff(h, now, Iso.ffr[Iso.fh]) > 0))
+    {
+        volatile uint32_t* b = AFTD(Iso.fh);
+        fl(b, 16);
+        if (!(b[1] & TD_ACTIVE) && !(b[1] & TD_ERRMASK))
+        {
+            int n = (int)((b[1] + 1) & 0x7FF);
+            uint8_t* p = ABase + A_FBUF + Iso.fh * 16;
+            fl(p, 16);
+            if (n >= 3) { ++Iso.fbok; iso_fb_value(p, n > 4 ? 4 : n); } else ++Iso.fbbad;
+        }
+        else ++Iso.fbbad;
+        Iso.fh = (Iso.fh + 1) % (FB_N + 1);
+    }
+    while (Iso.head != Iso.tail && (all || iso_diff(h, now, Iso.fr[Iso.head]) > 0))
+    {
+        volatile uint32_t* t = ATD(Iso.head);
+        int fi = Iso.fr[Iso.head] & 0x3FF;
+        fl(t, 16);
+        if (t[1] & TD_ACTIVE) ++Iso.late; else if (t[1] & TD_ERRMASK) ++Iso.errors;
+        t[1] = 0;
+        HC[h].fl[fi] = idle; fl(HC[h].fl + fi, 4);
+        Iso.head = (Iso.head + 1) % ISO_N;
+    }
+}
+
+/* ---- OHCI */
+static void iso_o_ed(void)
+{
+    volatile uint32_t* e = (volatile uint32_t*)(ABase + A_ED);
+    volatile uint32_t* g = (volatile uint32_t*)(ABase + A_FED);
+    e[0] = (uint32_t)Iso.addr | ((uint32_t)Iso.ep << 7) | (1UL << 11) | (Iso.ls ? ED_LS : 0) | (1UL << 15) | ((uint32_t)Iso.mps << 16)
+        | (Iso.attached ? 0 : ED_SKIP);
+    g[0] = (uint32_t)Iso.addr | ((uint32_t)Iso.fbep << 7) | (2UL << 11) | (Iso.ls ? ED_LS : 0) | (1UL << 15) | ((uint32_t)Iso.fbmps << 16)
+        | (Iso.attached && Iso.fbep ? 0 : ED_SKIP);
+    fl(e, 64);
+}
+static void iso_o_link(int h)                    /* (again after an ohci_reset) */
+{
+    volatile uint32_t* e = (volatile uint32_t*)(ABase + A_ED);
+    e[3] = APHYS(ABase + A_FED);
+    ((volatile uint32_t*)(ABase + A_FED))[3] = 0;
+    fl(e, 64);
+    PQ(h, MAX_PIPE - 1)[3] = APHYS(e); fl(PQ(h, MAX_PIPE - 1), 16);
+    owr(h, O_CONTROL, ord(h, O_CONTROL) | OC_PLE | (1UL << 3));   /* periodic + isochronous lists */
+}
+static void iso_o_td(volatile uint32_t* t, uint16_t f, uint32_t buf, int len, int di, volatile uint32_t* next)
+{
+    t[0] = (uint32_t)f | ((uint32_t)di << 21) | (0xFUL << 28);   /* FrameCount 0 = one packet */
+    t[1] = buf & ~0xFFFUL;
+    t[2] = APHYS(next);
+    t[3] = buf + (len ? len : 1) - 1;
+    t[4] = 0xE000UL | (buf & 0xFFF); t[5] = t[6] = t[7] = 0;
+    zero(next, 8);
+    fl(t, 32); fl(next, 32);
+}
+static void iso_o_queue(int s, uint16_t f, int len)
+{
+    volatile uint32_t* e = (volatile uint32_t*)(ABase + A_ED);
+    int nt = (s + 1) % ISO_N;
+    iso_o_td(ATD(s), f, APHYS(ABUF(s)), len, (f % ISO_IOC) == 0 ? 0 : 7, ATD(nt));
+    fl(ABUF(s), len);
+    e[1] = APHYS(ATD(nt)); fl(e, 16);                            /* TailP: the empty TD after it */
+    if (Iso.fbep && (f % Iso.fbper) == 0 && (Iso.ft + 1) % (FB_N + 1) != Iso.fh)
+    {
+        volatile uint32_t* g = (volatile uint32_t*)(ABase + A_FED);
+        int n2 = (Iso.ft + 1) % (FB_N + 1);
+        iso_o_td(AFTD(Iso.ft), f, APHYS(ABase + A_FBUF + Iso.ft * 16), Iso.fbmps, 7, AFTD(n2));
+        Iso.ffr[Iso.ft] = f; Iso.ft = n2;
+        g[1] = APHYS(AFTD(n2)); fl(g, 16);
+    }
+}
+static void iso_o_retire(void)
+{
+    volatile uint32_t* e = (volatile uint32_t*)(ABase + A_ED);
+    volatile uint32_t* g = (volatile uint32_t*)(ABase + A_FED);
+    uint32_t hp;
+    fl(e, 64);
+    hp = e[2];
+    if (hp & 1) { e[2] = hp & ~1UL; fl(e, 16); ++Iso.errors; }   /* halted: go on */
+    hp &= ~0xFUL;
+    while (Iso.head != Iso.tail && APHYS(ATD(Iso.head)) != hp)
+    {
+        volatile uint32_t* t = ATD(Iso.head);
+        uint32_t cc, psw;
+        fl(t, 32);
+        cc = t[0] >> 28; psw = t[4] & 0xFFFF;
+        if (cc == 8 || (psw >> 12) == 0xE) ++Iso.late; else if (cc || (psw >> 12)) ++Iso.errors;
+        Iso.head = (Iso.head + 1) % ISO_N;
+    }
+    hp = g[2];
+    if (hp & 1) { g[2] = hp & ~1UL; fl(g, 16); }
+    hp &= ~0xFUL;
+    while (Iso.fh != Iso.ft && APHYS(AFTD(Iso.fh)) != hp)
+    {
+        volatile uint32_t* t = AFTD(Iso.fh);
+        uint32_t psw;
+        fl(t, 32);
+        psw = t[4] & 0xFFFF;
+        if ((t[0] >> 28) == 0 && (psw >> 12) == 0 && (psw & 0x7FF) >= 3)
+        {
+            uint8_t* p = ABase + A_FBUF + Iso.fh * 16;
+            fl(p, 16); ++Iso.fbok; iso_fb_value(p, (psw & 0x7FF) > 4 ? 4 : (int)(psw & 0x7FF));
+        }
+        else ++Iso.fbbad;
+        Iso.fh = (Iso.fh + 1) % (FB_N + 1);
+    }
+}
+/* the OHCI only takes a new TD at the ED's tail: when it was late, empty the ED and start again */
+static void iso_o_reset(void)
+{
+    volatile uint32_t* e = (volatile uint32_t*)(ABase + A_ED);
+    volatile uint32_t* g = (volatile uint32_t*)(ABase + A_FED);
+    e[0] |= ED_SKIP; g[0] |= ED_SKIP; fl(e, 64);
+    wait_us(1100);                                               /* the controller is off the ED from the next frame */
+    zero(ATD(0), 8); zero(AFTD(0), 8);
+    Iso.head = Iso.tail = 0; Iso.fh = Iso.ft = 0;
+    e[1] = e[2] = APHYS(ATD(0)); g[1] = g[2] = APHYS(AFTD(0));
+    iso_o_ed();
+}
+
+/* ---- xHCI */
+static void iso_x_ring(void)
+{
+    ring_init(&Iso.xr, (volatile uint32_t*)(ABase + A_XR), APh + A_XR, 64);
+    ring_init(&Iso.xf, (volatile uint32_t*)(ABase + A_XF), APh + A_XF, 16);
+    Iso.head = Iso.tail = Iso.fh = Iso.ft = 0;
+}
+static int iso_x_conf(void)                      /* add the iso endpoint(s) to the device (Configure Endpoint) */
+{
+    int h = Iso.hc, di = Iso.dev, maxd = D[di].maxdci, k;
+    XHC* x = HC[h].x;
+    volatile uint32_t* ic = x->inctx;
+    volatile uint32_t* sc;
+    volatile uint32_t* e;
+    volatile uint32_t* out = x_out(h, di);
+    int iv = x_intv(&D[di], 1);
+    iso_x_ring();
+    zero(ic, 33 * 16);
+    ic[1] = 1 | (1UL << Iso.dci);
+    if (Iso.dci > maxd) maxd = Iso.dci;
+    e = x_ctx(h, ic, Iso.dci + 1);
+    e[0] = (uint32_t)iv << 16;
+    e[1] = (1UL << 3) | ((uint32_t)Iso.mps << 16);               /* Isoch OUT, CErr 0 */
+    e[2] = Iso.xr.ph | 1; e[3] = 0; e[4] = (uint32_t)Iso.mps | ((uint32_t)Iso.mps << 16);
+    if (Iso.fbep)
+    {
+        ic[1] |= 1UL << Iso.fdci;
+        if (Iso.fdci > maxd) maxd = Iso.fdci;
+        e = x_ctx(h, ic, Iso.fdci + 1);
+        e[0] = (uint32_t)iv << 16;
+        e[1] = (5UL << 3) | ((uint32_t)Iso.fbmps << 16);         /* Isoch IN */
+        e[2] = Iso.xf.ph | 1; e[3] = 0; e[4] = (uint32_t)Iso.fbmps | ((uint32_t)Iso.fbmps << 16);
+    }
+    sc = x_ctx(h, ic, 1);
+    fl(out, 64);
+    for (k = 0; k < 4; ++k) sc[k] = out[k];
+    sc[0] = (sc[0] & ~(0x1FUL << 27)) | ((uint32_t)maxd << 27);
+    sc[3] = 0;
+    if (x_cmd(h, x->pbase + XO_IN, TRB_TYPE(TT_CONFEP) | ((uint32_t)D[di].slot << 24), NULL) != 1) return -1;
+    D[di].maxdci = maxd;
+    return 0;
+}
+static void iso_x_queue(int s, uint16_t f, int len)
+{
+    int h = Iso.hc;
+    XHC* x = HC[h].x;
+    fl(ABUF(s), len);
+    Iso.xph[s] = ring_push(&Iso.xr, APHYS(ABUF(s)), 0,
+        (uint32_t)len, TRB_TYPE(TT_ISOCH) | ((f % ISO_IOC) == 0 ? (1UL << 5) : 0) | (1UL << 31));
+    if (Iso.fbep && (f % Iso.fbper) == 0 && (Iso.ft + 1) % (FB_N + 1) != Iso.fh)
+    {
+        Iso.fxph[Iso.ft] = ring_push(&Iso.xf, APh + A_FBUF + Iso.ft * 16, 0, (uint32_t)Iso.fbmps,
+            TRB_TYPE(TT_ISOCH) | (1UL << 5) | (1UL << 2) | (1UL << 31));   /* IOC, ISP */
+        Iso.ffr[Iso.ft] = f; Iso.ft = (Iso.ft + 1) % (FB_N + 1);
+        wr(x->db + (uint32_t)D[Iso.dev].slot * 4, (uint32_t)Iso.fdci);
+    }
+    wr(x->db + (uint32_t)D[Iso.dev].slot * 4, (uint32_t)Iso.dci);
+}
+/* a transfer event for one of the stream's endpoints (from x_events) */
+static int iso_x_event(int slot, int ep, int cc, uint32_t trb, uint32_t res)
+{
+    if (!Iso.on || !Iso.attached || HC[Iso.hc].type != T_XHCI || D[Iso.dev].slot != slot) return 0;
+    if (ep == Iso.dci)
+    {
+        int s, n = 0;
+        for (s = Iso.head; s != Iso.tail && Iso.xph[s] != trb; s = (s + 1) % ISO_N) ++n;
+        if (s == Iso.tail) { if (cc != 13 && cc != 23) return 1; n = (Iso.tail - Iso.head + ISO_N) % ISO_N; }   /* underrun / missed: all */
+        else n += 1;
+        if (cc == 23 || cc == 13) Iso.late += 1; else if (cc != 1) ++Iso.errors;
+        Iso.head = (Iso.head + n) % ISO_N;
+        return 1;
+    }
+    if (Iso.fbep && ep == Iso.fdci)
+    {
+        int s;
+        for (s = Iso.fh; s != Iso.ft && Iso.fxph[s] != trb; s = (s + 1) % (FB_N + 1)) {}
+        if (s == Iso.ft) { Iso.fh = Iso.ft; return 1; }
+        if ((cc == 1 || cc == 13) && Iso.fbmps - (int)res >= 3)
+        {
+            uint8_t* p = ABase + A_FBUF + s * 16;
+            int n = Iso.fbmps - (int)res;
+            fl(p, 16); ++Iso.fbok; iso_fb_value(p, n > 4 ? 4 : n);
+        }
+        else ++Iso.fbbad;
+        Iso.fh = (s + 1) % (FB_N + 1);
+        return 1;
+    }
+    return 0;
+}
+
+/* ---- any controller */
+static void iso_drop_frames(uint16_t now)        /* no device: the frames still pass (ring consumed, beat kept) */
+{
+    int n;
+    if (!Iso.vinit) { Iso.vlast = now; Iso.vinit = 1; return; }
+    n = iso_diff(Iso.hc, now, Iso.vlast);
+    if (n <= 0) return;
+    if (n > 64) n = 64;
+    Iso.vlast = now;
+    while (n--) { if (AudOps && AudOps->fill) AudOps->fill(NULL, ISO_MAXP); ++Iso.frames; }
+}
+static void iso_service(void)
+{
+    int h = Iso.hc, type, ahead;
+    uint16_t now;
+    if (!Iso.on || IsoBusy || h < 0) return;
+    IsoBusy = 1;
+    type = HC[h].type;
+    now = iso_now(h);
+    {   /* longest time between two services (interrupt latency seen by the stream) */
+        uint64_t t = tsc();
+        if (Iso.lastsvc)
+        {
+            uint32_t us = (uint32_t)((t - Iso.lastsvc) * 1000000ULL / Cps);
+            if (us > Iso.gapmax) Iso.gapmax = us;
+            if (us > (ISO_DEPTH - 2) * 1000) ++Iso.gaps;
+        }
+        Iso.lastsvc = t;
+    }
+    if (!Iso.attached || (type == T_XHCI && !Iso.slot))
+    {
+        iso_drop_frames(now);
+        if (type == T_XHCI && !XCmdIn && (!Iso.noopph || tsc() - Iso.noopt > us2c(50000)))
+        {   /* the beat without a device: a NOOP's completion event, held back by the interrupt moderation (4 ms) */
+            Iso.noopph = ring_push(&HC[h].x->cmd, 0, 0, 0, TRB_TYPE(TT_NOOPCMD));
+            Iso.noopt = tsc();
+            wr(HC[h].x->db, 0);
+        }
+        IsoBusy = 0;
+        return;
+    }
+    Iso.vinit = 0;
+    if (type == T_UHCI) iso_u_retire(now, 0);
+    else if (type == T_OHCI) iso_o_retire();
+    if (type == T_XHCI)
+    {   /* Isoch TRBs "as soon as possible": one per frame while the ring has some; done ones come back as events */
+        while ((Iso.tail - Iso.head + ISO_N) % ISO_N < ISO_DEPTH)
+        {
+            int s = Iso.tail, len = 0, max = Iso.mps < ISO_MAXP ? Iso.mps : ISO_MAXP;
+            if (AudOps && AudOps->fill) len = AudOps->fill(ABUF(s), max);
+            if (len < 0) len = 0;
+            if (len > max) len = max;
+            Iso.fr[s] = Iso.next;
+            iso_x_queue(s, Iso.next, len);
+            Iso.tail = (s + 1) % ISO_N;
+            Iso.next = (uint16_t)((Iso.next + 1) & 0xFFFF);
+            ++Iso.frames;
+        }
+        IsoBusy = 0;
+        return;
+    }
+    ahead = iso_diff(h, Iso.next, now);
+    if (ahead < 2 || ahead > ISO_DEPTH + 4)
+    {   /* late (or the counter jumped): start again 2 frames ahead */
+        if (Iso.head != Iso.tail || ahead < 2) ++Iso.resyncs;
+        if (type == T_UHCI) iso_u_retire(now, 1);
+        else if (type == T_OHCI && Iso.head != Iso.tail) iso_o_reset();
+        {
+            int lost = ahead < 2 ? 2 - ahead : 0;
+            while (lost-- > 0 && AudOps && AudOps->fill) AudOps->fill(NULL, ISO_MAXP);   /* keep the time line */
+            Iso.next = (uint16_t)((now + 2) & iso_mask(h));
+        }
+    }
+    while ((Iso.tail + 1) % ISO_N != Iso.head && iso_diff(h, Iso.next, now) < ISO_DEPTH)
+    {
+        int s = Iso.tail, len = 0, max = Iso.mps < ISO_MAXP ? Iso.mps : ISO_MAXP;
+        if (AudOps && AudOps->fill) len = AudOps->fill(ABUF(s), max);
+        if (len < 0) len = 0;
+        if (len > max) len = max;
+        Iso.fr[s] = Iso.next;
+        if (type == T_UHCI) iso_u_queue(s, Iso.next, len);
+        else if (type == T_OHCI) iso_o_queue(s, Iso.next, len);
+        else iso_x_queue(s, Iso.next, len);
+        Iso.tail = (s + 1) % ISO_N;
+        Iso.next = (uint16_t)((Iso.next + 1) & iso_mask(h));
+        ++Iso.frames;
+    }
+    IsoBusy = 0;
+}
+static void iso_tick(void)                       /* from wait_us (enumeration waits inside the interrupt) */
+{
+    static uint64_t last;
+    uint64_t t;
+    if (!Iso.on || IsoBusy) return;
+    t = tsc();
+    if (t - last < us2c(1000)) return;
+    last = t;
+    iso_service();
+}
+
+static int iso_dev_setup(void)                   /* Iso.dev: the stream's endpoints on it */
+{
+    const Dev* d = &D[Iso.dev];
+    Iso.addr = d->addr; Iso.ls = d->speed == SP_LS;
+    Iso.dci = Iso.ep * 2; Iso.fdci = Iso.fbep ? Iso.fbep * 2 + 1 : 0;
+    Iso.head = Iso.tail = Iso.fh = Iso.ft = 0;
+    switch (HC[Iso.hc].type)
+    {
+    case T_OHCI: iso_o_reset(); iso_o_link(Iso.hc); break;
+    case T_XHCI: Iso.slot = 0; if (iso_x_conf() != 0) return -1; Iso.slot = d->slot; break;
+    default: break;
+    }
+    return 0;
+}
+
+int USBPAD_IsoStart(const USBPAD_IsoCfg* c)
+{
+    int di = c->dev, h, r = 0;
+    if (!ABase || di < 0 || di >= MAX_DEV || !D[di].used) return -1;
+    h = D[di].hc;
+    if (HC[h].type == T_EHCI) { trace("[audio] on an EHCI (USB 2.0 hub or no companion): not supported\n"); return -2; }
+    if (Iso.on && Iso.hc != h) { trace("[audio] device on another controller than the one SBEMU's interrupt is on: not used\n"); return -3; }
+    IsoBusy = 1;
+    if (Iso.on && HC[h].type == T_UHCI) iso_u_retire(iso_now(h), 1);
+    Iso.hc = h; Iso.dev = di; Iso.ep = c->ep; Iso.mps = c->mps;
+    Iso.fbep = c->fbep; Iso.fbmps = c->fbmps > 16 ? 16 : c->fbmps;
+    Iso.fbper = c->fbper < 1 ? 1 : c->fbper > 16 ? 16 : c->fbper;
+    Iso.attached = 1; Iso.vinit = 0;
+    if (iso_dev_setup() != 0) { Iso.attached = 0; r = -4; trace("[audio] endpoint set-up failed\n"); }
+    Iso.next = (uint16_t)((iso_now(h) + 3) & iso_mask(h));
+    if (!Iso.on)
+    {
+        Iso.on = 1;
+        if (HC[h].type == T_UHCI) uhci_run(h, 1);
+        iso_irq_on(h, 1);
+    }
+    else if (HC[h].type == T_OHCI) iso_irq_on(h, 1);             /* SOF off again */
+    trace("[audio] stream on %s %d: addr %d ep %d mps %d%s\n", tname(h), HC[h].idx, Iso.addr, Iso.ep, Iso.mps, Iso.fbep ? ", feedback" : "");
+    IsoBusy = 0;
+    iso_service();
+    return r;
+}
+
+static void iso_detach(void)                     /* the device is gone: silence, same pace, same beat */
+{
+    int h = Iso.hc;
+    if (!Iso.on || !Iso.attached) return;
+    IsoBusy = 1;
+    Iso.attached = 0; Iso.vinit = 0;
+    switch (HC[h].type)
+    {
+    case T_UHCI: Iso.attached = 1; break;                       /* TDs keep running (to nobody): they are the beat */
+    case T_OHCI: iso_o_ed(); iso_irq_on(h, 1); Iso.head = Iso.tail = Iso.fh = Iso.ft = 0; break;   /* ED skipped, SOF beat */
+    case T_XHCI: Iso.slot = 0; Iso.head = Iso.tail = Iso.fh = Iso.ft = 0; Iso.noopph = 0; break;
+    default: break;
+    }
+    Iso.fbep = 0;
+    IsoBusy = 0;
+}
+
+void USBPAD_IsoStop(void)
+{
+    int h = Iso.hc;
+    if (!Iso.on) return;
+    IsoBusy = 1;
+    iso_irq_on(h, 0);
+    switch (HC[h].type)
+    {
+    case T_UHCI: iso_u_retire(iso_now(h), 1); break;
+    case T_OHCI:
+    {
+        volatile uint32_t* e = (volatile uint32_t*)(ABase + A_ED);
+        e[0] |= ED_SKIP; ((volatile uint32_t*)(ABase + A_FED))[0] |= ED_SKIP; fl(e, 64);
+        wait_us(1100);
+        PQ(h, MAX_PIPE - 1)[3] = 0; fl(PQ(h, MAX_PIPE - 1), 16);
+        break;
+    }
+    case T_XHCI:
+        if (Iso.attached && Iso.slot)
+        {
+            x_cmd(h, 0, TRB_TYPE(TT_STOPEP) | ((uint32_t)Iso.slot << 24) | ((uint32_t)Iso.dci << 16), NULL);
+            if (Iso.fbep) x_cmd(h, 0, TRB_TYPE(TT_STOPEP) | ((uint32_t)Iso.slot << 24) | ((uint32_t)Iso.fdci << 16), NULL);
+        }
+        break;
+    default: break;
+    }
+    Iso.on = 0; Iso.attached = 0;
+    if (HC[h].type == T_UHCI && !HC[h].own) uhci_run(h, 0);
+    IsoBusy = 0;
+}
+
+void USBPAD_IsoInfo(USBPAD_IsoInfoT* i)
+{
+    memset(i, 0, sizeof(*i));
+    i->on = Iso.on; i->attached = Iso.on && Iso.attached && Iso.dev >= 0 && (HC[Iso.hc].type != T_XHCI || Iso.slot);
+    if (Iso.hc >= 0 && Iso.hc < HCn)
+    {
+        HCI* c = &HC[Iso.hc];
+        i->hctype = c->type; i->hcidx = c->idx; i->bus = c->bus; i->dev = c->dev; i->func = c->func;
+        i->irq = PCI_ReadByte(c->bus, c->dev, c->func, 0x3C);
+    }
+    i->frames = Iso.frames; i->late = Iso.late; i->errors = Iso.errors; i->resyncs = Iso.resyncs; i->irqs = Iso.irqs;
+    i->fbok = Iso.fbok; i->fbbad = Iso.fbbad; i->fbval = Iso.fbval; i->polls = PollN; i->gaps = Iso.gaps; i->gapmax = Iso.gapmax;
+}
+
+int USBPAD_IsoHc(int di, uint8_t* bus, uint8_t* pdev, uint8_t* func, int* irq, int* type)
+{
+    HCI* c;
+    if (di < 0 || di >= MAX_DEV || !D[di].used) return 0;
+    c = &HC[D[di].hc];
+    *bus = c->bus; *pdev = c->dev; *func = c->func; *type = c->type;
+    *irq = PCI_ReadByte(c->bus, c->dev, c->func, 0x3C);
+    return 1;
+}
+
+int USBPAD_DevControl(int di, uint8_t rt, uint8_t req, uint16_t val, uint16_t idx, uint16_t len, uint8_t* data)
+{
+    int r;
+    if (di < 0 || di >= MAX_DEV || !D[di].used || len > 480) return -1;
+    if (!(rt & 0x80) && len && data) memcpy(CBuf + 16, data, len);
+    r = control(di, rt, req, val, idx, len);
+    if ((rt & 0x80) && len && data && r == 0) memcpy(data, CBuf + 16, len);
+    return r;
+}
+
+int USBPAD_DevInfo(int di, uint16_t* vid, uint16_t* pid, char* w, int wsize)
+{
+    if (di < 0 || di >= MAX_DEV || !D[di].used) return 0;
+    if (vid) *vid = D[di].vid;
+    if (pid) *pid = D[di].pid;
+    if (w && wsize > 0) snprintf(w, (size_t)wsize, "%s", where(di));
+    return 1;
+}
+
+static int iso_holds(int h) { return Iso.on && Iso.hc == h; }
+static void iso_dev_gone(int di)
+{
+    if (Iso.on && Iso.dev == di) { trace("[audio] device gone: silence\n"); iso_detach(); Iso.dev = -1; }
+    if (AudOps && AudOps->gone) AudOps->gone(di);
+}
+static void iso_hc_reset(int h) { if (iso_holds(h) && HC[h].type == T_OHCI) { iso_o_link(h); iso_irq_on(h, 1); } }
+static void iso_cmd_event(uint32_t ph) { if (ph && ph == Iso.noopph) Iso.noopph = 0; }
 
 /* OUT report on pipe k's interrupt OUT endpoint (pad LEDs), synchronous */
 static int send_out(int k, const uint8_t* data, int len)
@@ -3328,7 +3963,7 @@ static int enumerate_(int di)
     int h = d->hc;
     uint8_t* b = CBuf + 16;
     int total, pos, cfgval, ishub, p, nf = 0, cur = -1, k, i, used = 0, pads = 0, kbds = 0, mice = 0;
-    int mifc = -1, inmsd = 0, min = 0, mout = 0, mmps = 64, wantmsd, midis = 0;
+    int mifc = -1, inmsd = 0, min = 0, mout = 0, mmps = 64, wantmsd, midis = 0, hasas = 0, wantaud = 0;
     Fn f[MAX_PIPE];
     uint16_t vid, pid;
     int att = d->parent < 0 ? HC[h].fails[d->rootport] : 0;   /* earlier failed tries of this root port */
@@ -3427,7 +4062,7 @@ static int enumerate_(int di)
     trace("%04x:%04x cls %02x mps %d ", vid, pid, b[4], d->mps0);
     if (control(di, 0x80, 6, 0x0200, 0, 9) != 0) return 0;
     total = b[2] | b[3] << 8;
-    if (total > 400) total = 400;
+    if (total > 496) total = 496;                                  /* CBuf + 16 .. + 512 (audio devices: up to 496) */
     if (control(di, 0x80, 6, 0x0200, 0, (uint16_t)total) != 0) return 0;
     cfgval = b[5];
     {   /* USB MIDI (audio class interface) or an M-Audio device: keep the raw descriptors (USBTEST M) and log each one
@@ -3436,7 +4071,7 @@ static int enumerate_(int di)
         for (q2 = 0; q2 + 6 <= total && b[q2] >= 2; q2 += b[q2]) if (b[q2 + 1] == 4 && b[q2 + 5] == 1) audio = 1;
         if (audio)
         {
-            MidiRawN = 18 + total; memcpy(MidiRaw, DevRaw, 18); memcpy(MidiRaw + 18, b, (size_t)total);
+            MidiRawN = 18 + (total > 400 ? 400 : total); memcpy(MidiRaw, DevRaw, 18); memcpy(MidiRaw + 18, b, (size_t)(MidiRawN - 18));
             trace("\n[midi] %04x:%04x on %s: bcdUSB %x ep0 %d, config %d bytes (wTotalLength %d)\n", vid, pid, where(di),
                 DevRaw[2] | DevRaw[3] << 8, DevRaw[7], total, b[2] | b[3] << 8);
             for (q2 = 0; q2 + 2 <= total; q2 += b[q2])
@@ -3462,6 +4097,7 @@ static int enumerate_(int di)
             if (c == 9) ishub = 1;
             inmsd = 0;
             if (c == 8 && pr == 0x50 && (s == 6 || s == 5 || s == 2) && b[pos + 3] == 0 && mifc < 0) { mifc = b[pos + 2]; inmsd = 1; continue; }
+            if (c == 1 && s == 2) hasas = 1;                                         /* audio class, AudioStreaming */
             if (b[pos + 3] != 0 || nf >= MAX_PIPE) continue;
             int kind = PK_360;
             if (c == 0xFF && s == 0x5D && (pr == 0x01 || pr == 0x81)) t = PT_PAD;
@@ -3537,6 +4173,11 @@ static int enumerate_(int di)
         if (f[i].type == PT_PAD) ++pads; else if (f[i].type == PT_KBD) ++kbds; else if (f[i].type == PT_MIDI) ++midis; else ++mice;
         ++used;
     }
+    if (hasas && (Flags & USBPAD_F_AUDIO) && AudOps && AudOps->probe)
+    {   /* USB audio: usbaudio.c looks at it once it is configured (its own descriptors, kept here) */
+        wantaud = 1; AudCfgN = total; memcpy(AudCfg, b, (size_t)total);
+    }
+    else if (hasas) trace("audio not used%s ", (Flags & USBPAD_F_AUDIO) ? "" : " (off)");
     for (k = 0; k < MAX_MSD && Ms[k].used; ++k) {}
     wantmsd = mifc >= 0 && min && mout && (Flags & USBPAD_F_DISK) && k < MAX_MSD;
     if (mifc >= 0 && !wantmsd) trace("disk not used%s ", (Flags & USBPAD_F_DISK) ? "" : " (off)");
@@ -3546,7 +4187,7 @@ static int enumerate_(int di)
         trace("disk on NEC OHCI: off (needs its USB 2.0 side) ");
         wantmsd = 0;
     }
-    if (!used && !wantmsd)
+    if (!used && !wantmsd && !wantaud)
     {
         static const uint16_t msfw[] = { 0x1001, 0x1010, 0x1014, 0x1020, 0x1031, 0x1040 };   /* Linux midisport-firmware */
         static const uint16_t msok[] = { 0x1002, 0x1011, 0x1015, 0x1021, 0x1033, 0x1041 };   /* quirks-table: MIDIMAN */
@@ -3683,6 +4324,19 @@ static int enumerate_(int di)
         trace("+%s ", pipe_name(q));
         if (!Desc[0]) snprintf(Desc, sizeof(Desc), "%s %04X:%04X on %s", pipe_name(q), vid, pid, where(di));
         TRACE_Event(TR_USB, "+ %s %04X:%04X on %s", pipe_name(q), vid, pid, where(di));
+    }
+    if (wantaud)
+    {
+        if (AudOps->probe(di, AudCfg, AudCfgN))
+        {
+            if (!Desc[0]) snprintf(Desc, sizeof(Desc), "USB audio %04X:%04X on %s", vid, pid, where(di));
+            TRACE_Event(TR_USB, "+ audio %04X:%04X on %s", vid, pid, where(di));
+        }
+        else if (!used && !wantmsd)
+        {
+            snprintf(Desc, sizeof(Desc), "USB audio device %04X:%04X on %s: not used", vid, pid, where(di));
+            return -1;
+        }
     }
     if (wantmsd)
     {
@@ -3882,8 +4536,9 @@ static void step(void)
     uint64_t t;
     int k, h, p;
     for (h = 0; h < HCn; ++h)                                           /* xHCI: transfer events to the pipes */
-        if (HC[h].type == T_XHCI && HC[h].nports && (xhci_pipes(h) || !Light)) x_events(h);
+        if (HC[h].type == T_XHCI && HC[h].nports && (xhci_pipes(h) || !Light || iso_holds(h))) x_events(h);
     for (k = 0; k < MAX_PIPE; ++k) if (P[k].used) pipe_poll(k);
+    if (!Light || InLight) iso_service();                              /* USB audio: never from a game's port read */
     if (Light) return;
     t = tsc();
     if (AseHc >= 0 && t >= AseOff)                                      /* disks idle: stop the async schedule */
@@ -4001,6 +4656,7 @@ void USBPAD_Poll(void)
     if (Busy) { light_during_disk(); return; }
     Busy = 1;
     Light = 0;
+    ++PollN;
     if (MidiPipe >= 0)
     {   /* beta.128: how long the full poll takes in SBEMU's sound interrupt while a USB MIDI device is in use */
         uint64_t t0 = tsc(), d;
@@ -4040,7 +4696,38 @@ int USBPAD_Have(void)
                 : (P[k].type == PT_MIDI || P[k].type == PT_MOUT) ? USBPAD_HAVE_MIDI
                 : P[k].pad ? USBPAD_HAVE_PAD2 : USBPAD_HAVE_PAD1;
     for (k = 0; k < MAX_MSD; ++k) if (Ms[k].used) r |= USBPAD_HAVE_DISK;
+    if (Iso.on && Iso.attached && Iso.dev >= 0) r |= USBPAD_HAVE_AUDIO;
     return r;
+}
+
+static int InitRef, Usable;
+static void init_settle(int wait_ms)
+{   /* set up what is plugged in now: until no root port is left to look at and every hub has had two quiet
+     * rounds (or nothing at all is plugged in after 0.3 s), at most wait_ms */
+    uint64_t t0 = tsc(), end = t0 + us2c((uint32_t)wait_ms * 1000);
+    int hh, pp;
+    Settling = 1;
+    while (tsc() < end)
+    {
+        USBPAD_Poll();
+        if (S == S_SCAN && tsc() - t0 > us2c(300000) && HubQuiet >= 2 && !pick_root(&hh, &pp)) break;
+    }
+    Settling = 0;
+    end = tsc() + us2c(50000);
+    while (tsc() < end) USBPAD_Poll();                 /* first reports */
+}
+static void init_msg(char* m, int size)
+{
+    int n = 0, have = USBPAD_Have();
+    if (UhciN) n += snprintf(m + n, size - n, "%s%d UHCI", n ? " + " : "", UhciN);
+    if (OhciN) n += snprintf(m + n, size - n, "%s%d OHCI", n ? " + " : "", OhciN);
+    if (EhciN) n += snprintf(m + n, size - n, "%s%d EHCI", n ? " + " : "", EhciN);
+    if (XhciN) n += snprintf(m + n, size - n, "%s%d xHCI", n ? " + " : "", XhciN);
+    n += snprintf(m + n, size - n, " controller(s)%s, ", EhciGiven ? " (EHCI ports handed to companions)" : "");
+    if (!have) snprintf(m + n, size - n, "nothing connected yet");
+    else snprintf(m + n, size - n, "found:%s%s%s%s%s", (have & USBPAD_HAVE_PAD1) ? " pad 1" : "",
+        (have & USBPAD_HAVE_PAD2) ? " pad 2" : "", (have & USBPAD_HAVE_KBD) ? " keyboard" : "", (have & USBPAD_HAVE_MOUSE) ? " mouse" : "",
+        (have & USBPAD_HAVE_AUDIO) ? " audio" : "");
 }
 
 int USBPAD_Init(uint64_t cps, int wait_ms, int flags, const char** msg)
@@ -4050,6 +4737,23 @@ int USBPAD_Init(uint64_t cps, int wait_ms, int flags, const char** msg)
     uint32_t size;
     static char m[240];
     *msg = m;
+    if (Inited)
+    {   /* beta.136: already running (the USB audio card started it at AU_init): add the new kinds of device and set up
+         * the ones that were left unused, without resetting any controller (the audio stream goes on) */
+        int add = flags & ~Flags, h, k;
+        ++InitRef;
+        Flags |= flags;
+        if (add)
+        {
+            trace("[usb] again, now also %s%s%s%s\n", (add & USBPAD_F_KBD) ? "keyboards " : "", (add & USBPAD_F_MOUSE) ? "mice " : "",
+                (add & USBPAD_F_DISK) ? "disks " : "", (add & USBPAD_F_MIDI) ? "MIDI" : "");
+            for (h = 0; h < HCn; ++h) { HC[h].ignore = 0; memset(HC[h].fails, 0, sizeof(HC[h].fails)); }
+            for (k = 0; k < MAX_DEV; ++k) if (D[k].used && D[k].hub) D[k].ignore = 0;
+            init_settle(wait_ms);
+        }
+        init_msg(m, sizeof(m));
+        return Usable;
+    }
     Cps = cps ? cps : 1000000000ULL;
     Flags = flags;
     Fault = getenv("USBFAULT") ? atoi(getenv("USBFAULT")) : 0;
@@ -4065,6 +4769,12 @@ int USBPAD_Init(uint64_t cps, int wait_ms, int flags, const char** msg)
     {
         snprintf(m, sizeof(m), "out of XMS memory");
         return 0;
+    }
+    memset(&Iso, 0, sizeof(Iso)); Iso.hc = Iso.dev = -1; ABase = NULL;
+    if ((flags & USBPAD_F_AUDIO) && pds_dpmi_xms_allocmem(&AMem, A_SIZE))
+    {   /* USB audio stream: TDs, packet buffers, rings */
+        ABase = (uint8_t*)AMem.linearptr; APh = (uint32_t)(uintptr_t)AMem.physicalptr;
+        memset(ABase, 0, A_SIZE); fl(ABase, A_SIZE);
     }
     base = (uint8_t*)Mem.linearptr;
     PBase = (uint32_t)(uintptr_t)Mem.physicalptr;
@@ -4124,33 +4834,9 @@ int USBPAD_Init(uint64_t cps, int wait_ms, int flags, const char** msg)
     HubCur = HubPort = HubQuiet = HubBusy = 0;
     LedsHave = -1;
     AseHc = -1;
-    Inited = 1;
-    /* set up what is plugged in now: until no root port is left to look at and every hub has had two quiet
-     * rounds (or nothing at all is plugged in after 0.3 s), at most wait_ms */
-    {
-        uint64_t t0 = tsc(), end = t0 + us2c((uint32_t)wait_ms * 1000);
-        int hh, pp;
-        Settling = 1;
-        while (tsc() < end)
-        {
-            USBPAD_Poll();
-            if (S == S_SCAN && tsc() - t0 > us2c(300000) && HubQuiet >= 2 && !pick_root(&hh, &pp)) break;
-        }
-        Settling = 0;
-        end = tsc() + us2c(50000);
-        while (tsc() < end) USBPAD_Poll();                 /* first reports */
-    }
-    {
-        int n = 0, have = USBPAD_Have();
-        if (UhciN) n += snprintf(m + n, sizeof(m) - n, "%s%d UHCI", n ? " + " : "", UhciN);
-        if (OhciN) n += snprintf(m + n, sizeof(m) - n, "%s%d OHCI", n ? " + " : "", OhciN);
-        if (EhciN) n += snprintf(m + n, sizeof(m) - n, "%s%d EHCI", n ? " + " : "", EhciN);
-        if (XhciN) n += snprintf(m + n, sizeof(m) - n, "%s%d xHCI", n ? " + " : "", XhciN);
-        n += snprintf(m + n, sizeof(m) - n, " controller(s)%s, ", EhciGiven ? " (EHCI ports handed to companions)" : "");
-        if (!have) snprintf(m + n, sizeof(m) - n, "nothing connected yet");
-        else snprintf(m + n, sizeof(m) - n, "found:%s%s%s%s", (have & USBPAD_HAVE_PAD1) ? " pad 1" : "",
-            (have & USBPAD_HAVE_PAD2) ? " pad 2" : "", (have & USBPAD_HAVE_KBD) ? " keyboard" : "", (have & USBPAD_HAVE_MOUSE) ? " mouse" : "");
-    }
+    Inited = 1; InitRef = 1; Usable = usable;
+    init_settle(wait_ms);
+    init_msg(m, sizeof(m));
     return usable;
 }
 
@@ -4158,6 +4844,8 @@ void USBPAD_Shutdown(void)
 {
     int i, l;
     if (!Inited) return;
+    if (--InitRef > 0) return;                            /* beta.136: the other user (USB audio card / SBEMU /JOY) goes on */
+    USBPAD_IsoStop();
     for (i = 0; i < MAX_MSD; ++i)                         /* disks: SYNCHRONIZE CACHE(10) (failures ignored) */
         for (l = 0; Ms[i].used && l < Ms[i].nlun; ++l)
             if (Ms[i].lok[l] && Ms[i].lun[l].ready && !Ms[i].lun[l].wp)
@@ -4200,6 +4888,7 @@ void USBPAD_Shutdown(void)
         }
     }
     pds_dpmi_xms_freemem(&Mem);
+    if (ABase) { pds_dpmi_xms_freemem(&AMem); ABase = NULL; }
 }
 
 /* USBTEST diagnostics (NEC uPD720101: one report per pipe, then nothing): every IN pipe's state as the

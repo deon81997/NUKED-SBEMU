@@ -38,6 +38,7 @@ typedef struct
 #define USBPAD_F_MOUSE 2
 #define USBPAD_F_DISK  4        /* USB disks (mass storage, bulk-only): see docs/USB-STORAGE.md */
 #define USBPAD_F_MIDI  8        /* a USB MIDI device (class compliant: audio class, MIDIStreaming), OUT and IN */
+#define USBPAD_F_AUDIO 16       /* a USB audio output device (audio class 1.0, AudioStreaming): usbaudio.c, SBEMU /SC:N */
 
 /* USBPAD_Have() bits */
 #define USBPAD_HAVE_PAD1  1
@@ -46,6 +47,7 @@ typedef struct
 #define USBPAD_HAVE_MOUSE 8
 #define USBPAD_HAVE_DISK  16
 #define USBPAD_HAVE_MIDI  32
+#define USBPAD_HAVE_AUDIO 64
 
 /* USB disks: every LUN (card reader slot) that is a disk is one drive, numbered 0.. in the order found */
 typedef struct
@@ -142,4 +144,40 @@ int  USBPAD_MidiSlots(void);               /* how many slots */
 int  USBPAD_MidiSlot(int slot, USBPAD_MidiInfoT* m);   /* that slot's device (state..last); 0 = never seen */
 void USBPAD_MidiTarget(int slot);          /* new MIDI goes there (what is queued still goes where it was meant to) */
 int  USBPAD_MidiGetTarget(void);   /* raw device + config descriptors of the last USB MIDI / M-Audio device seen; bytes (0 = none) */
+
+/* USB audio output (beta.136, usbaudio.c). usbpad finds the device and runs the isochronous stream; usbaudio.c parses
+ * the audio class descriptors, picks the alternate setting / rate and fills every packet. One stream at a time.
+ * The stream's controller interrupt is switched on (only that one, only its own reason) and is SBEMU's card IRQ. */
+typedef struct
+{
+    /* a device with an AudioStreaming interface was set up (SET_CONFIGURATION done): cfg = its configuration
+     * descriptor. Called at enumeration (USBPAD_Init's wait, or a poll = SBEMU's interrupt). 1 = it is used */
+    int  (*probe)(int dev, const uint8_t* cfg, int len);
+    void (*gone)(int dev);                         /* that device was unplugged */
+    /* the next packet: up to max bytes into buf (NULL = no device: only take the frame's samples out); returns its
+     * length in bytes. Called once per USB frame (1 ms), from the poll. */
+    int  (*fill)(uint8_t* buf, int max);
+    void (*feedback)(uint32_t v, int len);         /* explicit feedback endpoint: the raw value (len 3 or 4 bytes) */
+} USBPAD_AudioOps;
+void USBPAD_SetAudio(const USBPAD_AudioOps* ops);
+/* a control request to device dev (class requests at probe time); data: len bytes in or out. 0 = done */
+int  USBPAD_DevControl(int dev, uint8_t rt, uint8_t req, uint16_t val, uint16_t idx, uint16_t len, uint8_t* data);
+int  USBPAD_DevInfo(int dev, uint16_t* vid, uint16_t* pid, char* where, int wsize);   /* 0 = no such device */
+typedef struct
+{
+    int dev, ifc, alt, ep, mps;                    /* iso OUT endpoint (number, max packet) */
+    int fbep, fbmps, fbper;                        /* explicit feedback IN endpoint, 0 = none; poll every fbper frames */
+} USBPAD_IsoCfg;
+int  USBPAD_IsoStart(const USBPAD_IsoCfg* c);      /* stream on (or moved to a re-plugged device); 0 = done */
+void USBPAD_IsoStop(void);
+int  USBPAD_IsoIrq(void);                          /* card IRQ: our controller's interrupt reason set? acknowledged; 1 = ours */
+typedef struct
+{
+    int on, attached, hctype, hcidx, irq;          /* hctype: 0 UHCI 1 OHCI 2 EHCI 3 xHCI */
+    uint8_t bus, dev, func;
+    uint32_t frames, late, errors, resyncs, irqs, fbok, fbbad, fbval, polls, gaps, gapmax;
+} USBPAD_IsoInfoT;
+void USBPAD_IsoInfo(USBPAD_IsoInfoT* i);
+int  USBPAD_IsoHc(int dev, uint8_t* bus, uint8_t* pdev, uint8_t* func, int* irq, int* type);   /* the controller of dev */
+uint32_t USBPAD_PollCount(void);                   /* full polls so far */
 #endif
