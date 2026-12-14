@@ -3491,7 +3491,7 @@ void MAIN_TSR_InstallationCheck()
             DPMI_CallRealModeINT(MAIN_TSR_INT, &r);
             if((r.w.flags&CPU_CFLAG))
             {
-                MAIN_CPrintf(RED, "Failed to get SBEMU TSR information.\n");
+                MAIN_CPrintf(RED, "Failed to get %s TSR information (the loaded one is another version: reboot to load this one).\n", PROGNAME); /* upstream d90dd7a: CF comes back now */
                 exit(-1);
             }
 
@@ -3557,7 +3557,7 @@ void MAIN_TSR_InstallationCheck()
             DPMI_CallRealModeINT(MAIN_TSR_INT, &r);
             if((r.w.flags&CPU_CFLAG))
             {
-                MAIN_CPrintf(RED, "Failed to update settings to SBEMU TSR.\n");
+                MAIN_CPrintf(RED, "Failed to update settings to %s TSR.\n", PROGNAME);
                 exit(-1);
             }
 
@@ -3568,7 +3568,7 @@ void MAIN_TSR_InstallationCheck()
             DPMI_CallRealModeINT(MAIN_TSR_INT, &r);
             if((r.w.flags&CPU_CFLAG))
             {
-                MAIN_CPrintf(RED, "Failed to get SBEMU TSR information.\n");
+                MAIN_CPrintf(RED, "Failed to get %s TSR information (the loaded one is another version: reboot to load this one).\n", PROGNAME); /* upstream d90dd7a: CF comes back now */
                 exit(-1);
             }
 
