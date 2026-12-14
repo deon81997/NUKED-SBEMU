@@ -21,10 +21,6 @@ int UNLOAD_Main(void);
 int  UNLOAD_VecOurs(int vec, uint32_t ours, char* why, int n, const char* what);
 /* put OLD back where OURS is: in the IVT, or in the ISP header of the handler that chains to us. 1 done */
 int  UNLOAD_VecRestore(int vec, uint32_t ours, uint32_t old);
-/* the programs that own memory now (PSP segments), kept when SBEMU goes resident */
-void UNLOAD_Snapshot(uint16_t self_psp);
-/* a program that went resident after SBEMU (not one of the caller's parents): 1 + its name */
-int  UNLOAD_LaterTsr(uint16_t self_psp, uint16_t caller_psp, char* name, int n);
 /* the caller must run at the DOS prompt: 1 = its parent is the primary shell */
 int  UNLOAD_CallerAtPrompt(uint16_t caller_psp, char* why, int n);
 /* files open on, or the current drive being, one of the drive letters in mask (bit 0 = A:): 1 + why */

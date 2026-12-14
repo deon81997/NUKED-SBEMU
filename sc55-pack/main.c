@@ -1908,6 +1908,7 @@ int main(int argc, char* argv[])
             }
             ++i;
         }
+        printf(" %-7s: %s.\n", "/U", "Unload the SBEMU in memory (at the DOS prompt, nothing loaded after it hooking its vectors)");
 
         printf("\n");
         printf("  [*] Values will default to the BLASTER variable if not specified.\n");
@@ -2929,7 +2930,6 @@ int main(int argc, char* argv[])
     MAIN_DetClose(PM_ISR && RM_ISR && TSR_ISR && QEMMInstalledVDMA && QEMMInstalledVIRQ && QEMMInstalledSB && HDPMIInstalledSB
         ? "start-up finished, going resident" : "a trap or handler failed (see Traps above)");
     MAIN_TSRed = TRUE;
-    UNLOAD_Snapshot((uint16_t)(_go32_info_block.linear_address_of_original_psp >> 4));   /* SBEMU /U: who was there before */
     if(!PM_ISR || !RM_ISR || !TSR_ISR
     || !QEMMInstalledVDMA || !QEMMInstalledVIRQ || !QEMMInstalledSB
     || !HDPMIInstalledVDMA1 || !HDPMIInstalledVDMA2 || !HDPMIInstalledVDMA3 || !HDPMIInstalledVHDMA1 || !HDPMIInstalledVHDMA2 || !HDPMIInstalledVHDMA3
@@ -3666,7 +3666,6 @@ static int MAIN_UnloadCheck(uint16_t caller, char* why, int n)
 {
     MAIN_UVec v[12];
     int nv = MAIN_UnloadVecs(v), i;
-    char name[24];
     if(UNLOAD_Windows()) { snprintf(why, n, "Windows is running: SBEMU can only be unloaded from plain DOS"); return 0; }
     if(!UNLOAD_CallerAtPrompt(caller, why, n)) return 0;
     if(MAIN_PadOn && MAIN_PadDepth > 1)
@@ -3680,9 +3679,12 @@ static int MAIN_UnloadCheck(uint16_t caller, char* why, int n)
     }
     if(MAIN_QEMM_Present && !QEMM_CallbackOurs())
     { snprintf(why, n, "another program took JEMM/QEMM's port trap callback (QPI) after SBEMU"); return 0; }
-    if(UNLOAD_LaterTsr(MAIN_SelfPsp(), caller, name, sizeof name))
-    { snprintf(why, n, "%s was loaded after SBEMU and is still in memory: remove it first (or reboot)", name); return 0; }
     if(UNLOAD_DrivesBusy(USBDISK_DriveMask() | USBREDIR_DriveMask(), why, n)) return 0;
+    if(MAIN_JOY_On && (USBPAD_Have() & USBPAD_HAVE_KBD))
+    {   /* the BIOS cannot take the USB controllers back without a reboot (see handoff unload-usbstop.patch) */
+        snprintf(why, n, "a USB keyboard works through SBEMU and would stay dead until a reboot: unplug it (use a PS/2 keyboard) and run SBEMU /U again");
+        return 0;
+    }
     return 1;
 }
 /* everything undone, newest first; then the DPMI client ends (exit). Called from the stub (AMIS 0Ch) only. */
@@ -3778,7 +3780,8 @@ static void MAIN_Unload(void)
         "mov %%eax, %%es \n\t"
         "mov %%eax, %%ss"
         ::"m"(DPMI_MainDS) :"eax");
-    exit(0);
+    _exit(0);   /* not exit(): stdio's clean-up would write open files through the transfer buffer, which lies in
+                 * DOS memory SBEMU gave back when it went resident (it holds other programs now) */
 }
 
 static void MAIN_TSR_Interrupt()
@@ -3813,7 +3816,7 @@ static void MAIN_TSR_Interrupt()
         case UNLOAD_AMIS_DO: //the /U stub: SBEMU /U has ended, the stub's block is the current PSP (its parent = /U's)
         {
             char t[256];
-            if(!MAIN_UnloadCheck(DPMI_LoadW(((uint32_t)MAIN_TSRREG.w.ds << 4) + 0x16), t, sizeof t))
+            if(!MAIN_UnloadCheck(MAIN_TSRREG.w.ds, t, sizeof t))   /* the stub's block: its parent is /U's */
             {   /* something changed between /U's check and now: stay */
                 MAIN_TSRREG.w.flags |= CPU_CFLAG;
                 return;

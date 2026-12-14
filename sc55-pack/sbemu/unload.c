@@ -102,7 +102,23 @@ void UNLOAD_OwnerName(uint16_t seg, char* out, int n)
 }
 
 /* ------------------------------------------------------------------ vectors */
-static uint32_t ivt(int vec) { return DPMI_LoadD((uint32_t)vec * 4); }
+/* SBEMU sets some real-mode vectors raw (DPMI_InstallRealModeISR, RAW_HOOK) and some through DPMI 0201h
+ * (the IRQ guard); HDPMI keeps its own reflection stubs in the IVT for the IRQ vectors and hands out the
+ * client's vector through 0200h, so "ours" is either the raw IVT entry or the DPMI one */
+static uint32_t raw(int vec) { return DPMI_LoadD((uint32_t)vec * 4); }
+static uint32_t dpm(int vec)
+{
+    __dpmi_raddr ra;
+    if(__dpmi_get_real_mode_interrupt_vector(vec, &ra) != 0) return raw(vec);
+    return ((uint32_t)ra.segment << 16) | ra.offset16;
+}
+static void dpm_set(int vec, uint32_t f)
+{
+    __dpmi_raddr ra;
+    ra.segment = (uint16_t)(f >> 16); ra.offset16 = (uint16_t)f;
+    if(__dpmi_set_real_mode_interrupt_vector(vec, &ra) != 0) DPMI_StoreD((uint32_t)vec * 4, f);
+}
+static uint32_t ivt(int vec) { return raw(vec); }
 static uint32_t far2lin(uint32_t f) { return ((f >> 16) << 4) + (f & 0xFFFF); }
 /* IBM Interrupt Sharing Protocol header at f: EB 10 (jmp short) | next dd | 'KB' */
 static int isp(uint32_t f) { uint32_t l = far2lin(f); return l && DPMI_LoadB(l) == 0xEB && DPMI_LoadW(l + 6) == 0x424B; }
@@ -122,8 +138,8 @@ static uint32_t isp_before(int vec, uint32_t ours)
 int UNLOAD_VecOurs(int vec, uint32_t ours, char* why, int n, const char* what)
 {
     char name[24];
-    uint32_t now = ivt(vec);
-    if(now == ours) return 1;
+    uint32_t now = raw(vec);
+    if(now == ours || dpm(vec) == ours) return 1;
     if(isp_before(vec, ours)) return 2;
     UNLOAD_OwnerName((uint16_t)(now >> 16), name, sizeof name);
     snprintf(why, n, "INT %02Xh (%s) was hooked after SBEMU by %s (%04X:%04X)", vec, what, name, (unsigned)(now >> 16), (unsigned)(now & 0xFFFF));
@@ -132,61 +148,13 @@ int UNLOAD_VecOurs(int vec, uint32_t ours, char* why, int n, const char* what)
 int UNLOAD_VecRestore(int vec, uint32_t ours, uint32_t old)
 {
     uint32_t l;
-    if(ivt(vec) == ours) { DPMI_StoreD((uint32_t)vec * 4, old); return 1; }
+    if(raw(vec) == ours) { DPMI_StoreD((uint32_t)vec * 4, old); return 1; }
+    if(dpm(vec) == ours) { dpm_set(vec, old); return 1; }
     if((l = isp_before(vec, ours)) != 0) { DPMI_StoreD(l + 2, old); return 1; }
     return 0;
 }
 
 /* ------------------------------------------------------------------ programs */
-#define UNLOAD_SNAP 96
-static uint16_t Snap[UNLOAD_SNAP];
-static int SnapN;
-static int snap_cb(uint16_t mcb, uint16_t owner, uint16_t paras, void* user)
-{
-    int i;
-    (void)mcb; (void)paras;
-    if(owner < 0x40 || owner == *(uint16_t*)user) return 0;
-    for(i = 0; i < SnapN; ++i) if(Snap[i] == owner) return 0;
-    if(SnapN < UNLOAD_SNAP) Snap[SnapN++] = owner;
-    return 0;
-}
-void UNLOAD_Snapshot(uint16_t self_psp)
-{
-    SnapN = 0;
-    mcb_walk(snap_cb, &self_psp);
-}
-static int ancestor(uint16_t caller, uint16_t p)
-{
-    int hops;
-    for(hops = 0; hops < 24 && caller >= 0x40; ++hops)
-    {
-        uint16_t parent;
-        if(caller == p) return 1;
-        parent = DPMI_LoadW(((uint32_t)caller << 4) + 0x16);
-        if(parent == caller) break;
-        caller = parent;
-    }
-    return 0;
-}
-typedef struct { uint16_t self, caller, found; } LaterQ;
-static int later_cb(uint16_t mcb, uint16_t owner, uint16_t paras, void* user)
-{
-    LaterQ* q = (LaterQ*)user;
-    int i;
-    (void)mcb; (void)paras;
-    if(owner < 0x40 || owner == q->self || !is_psp(owner) || ancestor(q->caller, owner)) return 0;
-    for(i = 0; i < SnapN; ++i) if(Snap[i] == owner) return 0;
-    q->found = owner;
-    return 1;
-}
-int UNLOAD_LaterTsr(uint16_t self_psp, uint16_t caller_psp, char* name, int n)
-{
-    LaterQ q = { self_psp, caller_psp, 0 };
-    mcb_walk(later_cb, &q);
-    if(!q.found) return 0;
-    UNLOAD_OwnerName(q.found, name, n);
-    return 1;
-}
 int UNLOAD_CallerAtPrompt(uint16_t caller_psp, char* why, int n)
 {
     uint16_t parent = DPMI_LoadW(((uint32_t)caller_psp << 4) + 0x16), pp;
@@ -403,7 +371,8 @@ int UNLOAD_Main(void)
         uint8_t z[256];
         uint32_t mine = (uint32_t)me << 4;
         memset(z, 0, sizeof z);
-        for(i = 0; i < UNLOAD_STUB_PARAS * 16; i += 256) DPMI_LMemcpy(blk + i, DPMI_PTR2L(z), 256);
+        for(i = 0; i < UNLOAD_STUB_PARAS * 16; i += 256)       /* not past the block: the next MCB follows */
+            DPMI_LMemcpy(blk + i, DPMI_PTR2L(z), UNLOAD_STUB_PARAS * 16 - i < 256 ? UNLOAD_STUB_PARAS * 16 - i : 256);
         DPMI_StoreW(blk + 0x00, 0x20CD);
         DPMI_StoreW(blk + 0x02, (uint16_t)(seg + UNLOAD_STUB_PARAS));
         DPMI_LMemcpy(blk + 0x05, mine + 0x05, 5);             /* CALL FAR to DOS */
@@ -422,7 +391,8 @@ int UNLOAD_Main(void)
         DPMI_LMemcpy(blk - 16 + 8, DPMI_PTR2L("SBEMU-U\0"), 8);
         DPMI_StoreD(mine + 0x0A, ((uint32_t)seg << 16) | 0x100);   /* /U ends -> the stub */
     }
-    printf("%s unloaded: %lu KB of DOS memory (conventional + upper) and about %lu KB of extended memory are free again.\n",
+    printf("%s unloaded: %lu KB of DOS memory (conventional + upper) and about %lu KB of extended memory are free again\n"
+        "(the extended memory stays with HDPMI32I for the next DPMI program; HDPMI32I -u gives it back to DOS).\n",
         PROG, (unsigned long)((dosbytes + 1023) / 1024), (unsigned long)extkb);
     fflush(stdout);
     return 0;
