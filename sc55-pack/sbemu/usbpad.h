@@ -179,5 +179,6 @@ typedef struct
 } USBPAD_IsoInfoT;
 void USBPAD_IsoInfo(USBPAD_IsoInfoT* i);
 int  USBPAD_IsoHc(int dev, uint8_t* bus, uint8_t* pdev, uint8_t* func, int* irq, int* type);   /* the controller of dev */
+void USBPAD_IsoService(void);                       /* refill the stream's queue (the card interrupt: cheap, no USB poll) */
 uint32_t USBPAD_PollCount(void);                   /* full polls so far */
 #endif

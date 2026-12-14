@@ -308,7 +308,12 @@ int USBAUD_Start(void)
 void USBAUD_Stop(void) { Running = 0; USBPAD_IsoStop(); }
 uint32_t USBAUD_ReadPos(void) { return Rd; }
 void USBAUD_Clear(void) { if (Put) Rd = (uint32_t)*Put < RSize ? (uint32_t)*Put : 0; }
-int USBAUD_Irq(void) { return USBPAD_IsoIrq(); }
+int USBAUD_Irq(void)
+{   /* ours: the queue is refilled here, not only in writedata, which SBEMU's mixer skips while the ring looks full */
+    if (!USBPAD_IsoIrq()) return 0;
+    USBPAD_IsoService();
+    return 1;
+}
 
 void USBAUD_Service(void)
 {   /* SBEMU /JOY polls USB in every card interrupt (VJOY_Tick); without it, this does */

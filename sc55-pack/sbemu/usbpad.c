@@ -1674,7 +1674,7 @@ static int control(int di, uint8_t rt, uint8_t req, uint16_t val, uint16_t idx, 
 #define A_XR      0x3000                /* xHCI iso OUT ring (64 TRBs) */
 #define A_XF      0x3400                /* xHCI feedback ring (16 TRBs) */
 #define A_SIZE    0x4000
-#define TT_ISOCH  20
+#define TT_ISOCH  5     /* Isoch TRB (xHCI 6.4.1.3) */
 #define TT_NOOPCMD 23
 static const USBPAD_AudioOps* AudOps;
 static xmsmem_t AMem;
@@ -2114,6 +2114,12 @@ static void iso_service(void)
         ++Iso.frames;
     }
     IsoBusy = 0;
+}
+void USBPAD_IsoService(void)
+{
+    if (!Iso.on || Iso.hc < 0) return;
+    if (HC[Iso.hc].type == T_XHCI) x_events(Iso.hc);              /* done TRBs come back as events (and ERDP/EHB lets the next interrupt through) */
+    iso_service();
 }
 static void iso_tick(void)                       /* from wait_us (enumeration waits inside the interrupt) */
 {
