@@ -1,3 +1,21 @@
+## beta.135-w98.1 (2026-12-14, Win98 session): Nuked-OPL3 267ec68 in SC55W (RELEASED, tag v1.0.0-beta.135-w98.1-usb)
+- SC55W.EXE / SC55WM.EXE / SC55W2.EXE rebuilt with win98/third_party/opl3.c = upstream 267ec68 (round
+  upstream-2026-12-14 opl3-latch; the only Win98 source change since beta.134: git diff v1.0.0-beta.134-usb HEAD --
+  win98 minus vxd = opl3.c + VERSION/nsbver.h + test/tools). SC55W.VXD, SC55MIDI.DRV, NUKEDJOY.VXD = beta.134-w98.1
+  files unchanged (VxD /VER still says beta.134-w98.1). DOS files = beta.135.
+- Toolchain (fresh box, ~1 min): apt g++-mingw-w64-i686-win32 (13-win32, msvcrt), munt tag libmt32emu_2_8_6 (91d2205)
+  at /home/claude/munt, symlinks /home/claude/nopl3 and /home/claude/sbemu-src/sbemu -> win98/third_party (the paths
+  build98.sh uses), tools/build-deps.sh (release + ARCH=pentium2 OBJ=build98p2 LIB=b98p2), then buildall.sh without
+  the mididrv/vxd/joy lines (no OW/JWasm needed when those are unchanged). chkimp2 import list = beta.134 EXEs.
+- Tests: QEMU store-w98qi-qemu acpi, testrig/w98dbg/run.sh main (install, DOS box TRAPB/DOSTEST/MPUINT, MIDITEST,
+  debug link levels, COM1 claim): new PASS = old (beta.135 zip with the beta.134 EXEs) PASS on every check; DOSTEST.LOG
+  equal (AdLib found, MPU fe fe) but one DMA count sample; MPUINT.LOG equal; SC55W E lines = the known no-wave-driver ones.
+  Rig fix: run.sh "VxD load line" regex was pinned to beta.130 (now beta.N[-w98.M]). routetest PASS. CPU not
+  re-measured: the change swaps which mix pass is output first (topic: -fast callgrind +0.02%, PII-450 34% = 34%).
+- Test helpers built to /tmp/tb: wcl (OW snapshot) -bt=dos -ms mpuint.c / dostest.c, mingw miditest.c -lwinmm.
+- Zip = beta.135 zip + rezip.py (HWTEST/README.TXT) + thirdparty/rezip3p.py (Win98 EXEs, SOURCE.ZIP win98 members).
+- Next: HWTEST top item; AWE line sync to beta.135-w98.1 (priavte PLAYBOOK prompt).
+
 ## beta.135 (2026-12-14, merge of parallel round upstream-2026-12-14) (RELEASED, tag v1.0.0-beta.135-usb)
 - Merged (--no-ff, no conflicts: Own files disjoint) wip/mpu401-eval 470c82f, wip/opl3-latch be05ec0, wip/sbemu-sync
   78a106d, wip/cd-tools ef8a583. Win98 binaries NOT rebuilt (FILES/WIN98 = beta.134-w98.1, SC55W /VER still w98.1).

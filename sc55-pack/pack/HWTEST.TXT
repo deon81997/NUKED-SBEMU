@@ -1,6 +1,14 @@
-NUKED SB-EMU - REAL HARDWARE CHECKLIST (beta.135)
+NUKED SB-EMU - REAL HARDWARE CHECKLIST (beta.135-w98.1)
 Things an emulator cannot confirm. Tick each one; for any failure keep
 C:\SC55\BUGREP.TXT (MENU > Tests > Bug report) and CRASH.TXT if there is one.
+
+[ ] beta.135-w98.1 Windows 98 OPL3 (D810 or P5PE-VM):
+    1. SC55W /VER: SC55W.EXE / SC55WM.EXE / SC55W2.EXE say beta.135-w98.1
+       (SC55W.VXD and SC55MIDI.DRV stay beta.134-w98.1: unchanged).
+    2. SC55W Settings > FM music = Nuked (accurate). An OPL game in a DOS box
+       (Doom, Duke 3D with AdLib music, Descent FM): music sounds as before,
+       no hangs for 5 minutes.
+    Send: pass/fail, which PC.
 
 [ ] beta.135 upstream round, D810 AND P5PE-VM (plain SC55.BAT boot):
     1. SBEMU /SCL: lists the same cards as beta.134 (one line per card).
