@@ -12,6 +12,7 @@ Newest first. Each version links to its GitHub release (zip + notes); the full s
 
 | Release | Date | What's new |
 |---|---|---|
+| [beta.135](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.135-usb) | 2026-12-14 | Two cards of the same kind can be picked with `/SC:N` (`/SCL` lists both); switch errors reported right; Nuked OPL3 left/right latch fix from upstream (DOS); uCDD 0.9.5-a4 + SHSUCDX 3.10. Windows 98 part = beta.134-w98.1. |
 | [beta.134-w98.1](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.134-w98.1-usb) | 2026-11-29 | No more loud static in Descent in a Windows 98 DOS box (SC55W.VXD reloads the DMA buffer like a real 8237). |
 | [beta.134](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.134-usb) | 2026-11-27 | Munt 2.8.6: the MT-32 / CM-32L needs less CPU (44% instead of 49% of real time on a Pentium II 450). |
 | [beta.133](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.133-usb) | 2026-11-27 | Fixes from upstream SBEMU: Creative ADPCM, Yamaha YMF hiss, the SB16 mixer's 2 dB steps, `/PCS:0`, CPUs without an FPU. |

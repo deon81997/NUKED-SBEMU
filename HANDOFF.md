@@ -1,3 +1,41 @@
+## beta.135 (2026-12-14, merge of parallel round upstream-2026-12-14) (RELEASED, tag v1.0.0-beta.135-usb)
+- Merged (--no-ff, no conflicts: Own files disjoint) wip/mpu401-eval 470c82f, wip/opl3-latch be05ec0, wip/sbemu-sync
+  78a106d, wip/cd-tools ef8a583. Win98 binaries NOT rebuilt (FILES/WIN98 = beta.134-w98.1, SC55W /VER still w98.1).
+- sbemu-sync: upstream SBEMU crazii 9df0421..6a2725c (d90dd7a RMCB flags, 6a2725c several cards per driver), both with
+  fixes: RMCBs return CF/ZF.. but keep the caller's IF (plain upstream returned IF=0 to every real-mode caller); every
+  card of every listed id is offered (2nd ES1370 / AC97 / Audigy selectable with /SC:N, /SCL lists them), no endless
+  loop on NUL in /SCL or /SC past the last card. CF now reaches callers: SBEMU /MOUT:USB1 with USB off says "MIDI
+  output not changed: no USB MIDI"; a re-run against a loaded SBEMU of another version stops with "(the loaded one is
+  another version: reboot to load this one)". Rigs: testrig/cards/cards.sh, iftest.asm.
+- opl3-latch: Nuked-OPL3 267ec68 (upstream 12/12, mixer latch L/R swap): DOS Nuked-OPL3-fast 1.8-fast.4 (port, output
+  byte-exact to upstream cfedb09 + 267ec68); win98/third_party/opl3.c = upstream 267ec68 (source only: build98.sh links
+  /home/claude/nopl3/opl3.c - point O= at it in the next Win98 build). Effect: with the channel-sample-delay quirk the
+  one-frame (20 us) lag is now on the left side, slots 15-32 swap sides - inaudible (band levels <= 0.2 dB). No CPU
+  change (topic chat: 86Box PII-450 34% = 34%, /FMCORE:1). Rig: testrig/opl3latch.
+- cd-tools: uCDD 0.9.5-a3 -> a4 (vorvek 3a72480: rotating EOI on the virtual PIC, CLD in the block patch, no refill
+  above the cancel level): all in resident-audio / own-host code our SBEMU_LINK build does not assemble; UCDD.EXE = a3
+  build + version string 0.9.5-a4-NUKED. SHSUCDX 3.09 -> 3.10 (adoxa 28c489f: STI around the INT 2Fh work), /P kept.
+  Rigs: testrig/cdtools (cdrig.sh, cd86.sh, cdpq.c, rteoi.asm, rezipcd.py = zip pass for CDSET + UCDDSRC.ZIP).
+- mpu401-eval (notes only): upstream 6e22117 intelligent-mode MPU-401 (DOSBox port) not taken - host test: tempo
+  10-90 % slow at real sound-block sizes (events once per IRQ, overshoot dropped); QEMU: sequencer never asked for data
+  (17/17), output lost 10/17 runs; UART games (Miles, Duke) fine. Ours: no sequencer on any path, intelligent-mode
+  parameter bytes reach the SC-55 as notes outside /MUSB. Port prompt in priavte PLAYBOOK. Rig: testrig/mpu401eval.
+- Merged-tree tests (this chat): build clean (DJGPP 12.2); topic files = their wip tips (git diff empty); cards.sh QEMU
+  2x ES1370 + AC97: /SCL new 3 cards (old 2), default = ES1370 00:04, /SC:2 = 00:05, /SC:3 = AC97, /SC:9 quits clean;
+  iftest IF=0 0/256 (old 0/256); gamecap miles 3280, rm 3280 (JEMM + QPIEMU), duke 4874 events PASS; cdrig.sh hdpmi +
+  jemm PASS; thirdparty/jemm.sh PASS; win98 routetest PASS (dbgtest: no file of it changed). 86Box P2B-LS PII-450
+  smoke86.sh IDLEMTR alternated x3: old (beta.134-w98.1) 1634604/1612045, 1634604/1612045, 1634604/1634605; new
+  1634565/1612006 x3 = -0.002 % (no slowdown). SC55LOG not re-run: no SC-55/VMPU file changed.
+- Zip = beta.134-w98.1 zip + rezip.py (DOS EXEs, README.TXT, HWTEST.TXT) + testrig/cdtools/rezipcd.py (UCDD.EXE,
+  SHSUCDX.COM, CDSET TXTs, UCDDSRC.ZIP).
+- Next: 1) HWTEST beta.135 item (D810 + P5PE-VM); 2) Win98 rebuild with opl3.c 267ec68 (next Win98 session);
+  3) MPU-401 intelligent-mode port chat (priavte PLAYBOOK prompt); 4) -fast lacks ad4a9eb + 765ec96 (4-op latching,
+  Win98 copy has them): own chat, prove byte-exact with testrig/opl3latch; 5) tell crazii: d90dd7a IF=0, 6a2725c NUL loop.
+- Open questions for the user: which intelligent-mode (MPU-401 / LAPC-1) games do you own? Does any game need the
+  MPU-401 IRQ (IRQ 9)?
+- Test downloads: DJGPP v3.4 (andrewwutw, /opt/djgpp), pbatard/rufus res/freedos + ms-sys inc headers (raw); stores
+  86rig dos71 qemu personal; apt qemu-system-x86 mtools zstd xvfb openbox xdotool librtmidi6 Qt xcb libs.
+
 ## beta.134-w98.1 (2026-11-29, Win98 session): Descent loud static in a Win98 DOS box FIXED (RELEASED, tag v1.0.0-beta.134-w98.1-usb)
 - Port of NUKED-SBEMU-AWE beta.134-awe.2 (main 6de414b) to win98/vxd/sbcore.c. MUXED had the same lazy auto-init
   reload (xf_pull reloaded on the NEXT byte, so at the IRQ the channel sat at the buffer end; HMI rewrites the count in its

@@ -1,6 +1,21 @@
-NUKED SB-EMU - REAL HARDWARE CHECKLIST (beta.134-w98.1)
+NUKED SB-EMU - REAL HARDWARE CHECKLIST (beta.135)
 Things an emulator cannot confirm. Tick each one; for any failure keep
 C:\SC55\BUGREP.TXT (MENU > Tests > Bug report) and CRASH.TXT if there is one.
+
+[ ] beta.135 upstream round, D810 AND P5PE-VM (plain SC55.BAT boot):
+    1. SBEMU /SCL: lists the same cards as beta.134 (one line per card).
+       SBEMU loads and plays as before (Duke 3D or Doom, 5 minutes).
+    2. Run SBEMU again with a switch (e.g. SBEMU /VOL:7): it says
+       "SBEMU is active" and changes the setting.
+    3. P5PE-VM (Audigy + onboard AC'97): /SC:1 and /SC:2 each give sound;
+       /SPDIF:1 still switches the Audigy jack.
+    4. CD: CDON, mount a CUE/BIN game with CD-Audio, play 2 minutes with
+       music; UCDD -unmount; mount an ISO game. Works as before; UCDD says
+       0.9.5-a4-NUKED, SHSUCDX says 3.10.
+    5. Optional: an OPL3 game with /FMCORE:1 sounds as before.
+    Send: pass/fail per step, which PC, SBEMU /SCL output.
+    Two cards of the same kind (2 PCI cards, onboard HD Audio + an HD Audio
+    card)? SBEMU /SCL should show both and /SC:N pick either.
 
 [ ] beta.134-w98.1 Descent loud static (Windows 98 DOS box), D810 first:
     1. SC55W /VER: SC55W.VXD says beta.134-w98.1 (the EXEs and

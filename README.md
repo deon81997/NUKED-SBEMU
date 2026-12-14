@@ -99,6 +99,8 @@
 ## <picture><img src="docs/90s/star.gif" width="28" alt="*"></picture> What's New <picture><img src="docs/90s/star.gif" width="28" alt="*"></picture>
 <picture><img src="docs/90s/vox-sec-tv.gif" width="140" align="right" alt=""></picture>
 
+<picture><img src="docs/90s/new.gif" alt="NEW!"></picture> **12/14/2026: beta.135.** **Two sound cards of the same kind, and fixes from upstream.** If your PC has two cards that use the same driver (two Ensoniq cards, two AC'97 chips, onboard HD Audio plus an HD Audio card), `SBEMU /SCL` now lists both and `/SC:N` picks the one you want; before, only the first one was ever found. Error messages are right now (for example `/MOUT` to a USB MIDI device that is not there), and running a different SBEMU version over a loaded one tells you to reboot. The Nuked OPL3 core (`/FMCORE:1`) gets upstream's December left/right latch fix (you will not hear a difference). The CD tools are now uCDD 0.9.5-a4 and SHSUCDX 3.10, built from source; nothing changes in how CDs work. The Windows 98 part is the same as in beta.134-w98.1.
+
 <picture><img src="docs/90s/new.gif" alt="NEW!"></picture> **11/29/2026: beta.134-w98.1.** **No more loud static in Descent in a Windows 98 DOS box.** After the game had played sound effects for a while, the sound could jump to full volume with static while the game kept running. The cause was in SC55W.VXD: at the end of each pass through the game's DMA buffer it reloaded the buffer start one byte too late. HMI's driver (Descent) rewrites the DMA count in its interrupt handler, so the old end of the buffer became the new start, the buffer moved up 4 KB each time this happened, and the sound was read from empty memory. The VxD now reloads at the end of the buffer like a real 8237 DMA chip and keeps the buffer start when a program only masks or rewrites the channel. Same fix as the AWE line's beta.134-awe.2. Windows 98 part only (SC55W.VXD); DOS is unchanged.
 
 <picture><img src="docs/90s/new.gif" alt="NEW!"></picture> **11/27/2026: beta.134.** **Munt 2.8.6: the MT-32 / CM-32L needs less CPU.** `/VMT32` now uses Munt libmt32emu 2.8.6 (DOS and the Windows 98 part). Munt now computes pitch, volume and filter only when they change: on a Pentium II 450 the MT-32 needs 44% of real time instead of 49% for the same busy song. The sound is the same; Munt says the output is no longer bit-identical, and in a test the differences were as small as moving a MIDI note by 1/32000 s. The SC-55, SoundFont and everything else are unchanged. JEMM stays at 5.86: 5.87 hung now and then in testing with SC55JEM + the virtual CD drive, so it waits.
@@ -107,10 +109,10 @@
 
 <picture><img src="docs/90s/new.gif" alt="NEW!"></picture> **11/21/2026: beta.132.** **S/PDIF out on the Audigy 2 ZS.** On the Audigy 2 ZS (SB0350 / SB0353 / SB0360) the rear "Line Out 3" mini-jack never turned digital, so the receiver got no signal in any `/SPDIF` mode. The ZS switches that jack with a different bit pair than the other Audigys (as the Linux driver does), and only with its analog outputs off, like Creative's own "Digital Output Only". Now `/SPDIF:1` and `/SPDIF:ONLY` put S/PDIF on the mini-jack (speakers quiet on the ZS); `/SPDIF:1 /SPDIFINV:1` keeps the speakers and sends S/PDIF to the Live!Drive / front-panel digital out. Every other Audigy writes exactly the same registers as in beta.131.
 
-<picture><img src="docs/90s/new.gif" alt="NEW!"></picture> **11/18/2026: beta.131.** **Speakers and S/PDIF at the same time on the Audigy.** With `/SPDIF:1` (the default: analog + S/PDIF) the Audigy 2's digital out played but the front and rear speakers went quiet (Audigy 1 too; on the Audigy 4 PRO it was `/SPDIF:0` that muted them). Switching the shared "Digital Out / Center-Sub" jack to digital also flipped the card's analog mute bit. Now only the jack switches, so the speakers keep playing next to the receiver. `SBDIAG SPDIF` shows a new line, "analog outputs (front / rear): on".
-
 <details>
 <summary><b>&gt;&gt; Older news &lt;&lt;</b></summary>
+
+<picture><img src="docs/90s/new.gif" alt="NEW!"></picture> **11/18/2026: beta.131.** **Speakers and S/PDIF at the same time on the Audigy.** With `/SPDIF:1` (the default: analog + S/PDIF) the Audigy 2's digital out played but the front and rear speakers went quiet (Audigy 1 too; on the Audigy 4 PRO it was `/SPDIF:0` that muted them). Switching the shared "Digital Out / Center-Sub" jack to digital also flipped the card's analog mute bit. Now only the jack switches, so the speakers keep playing next to the receiver. `SBDIAG SPDIF` shows a new line, "analog outputs (front / rear): on".
 
 <picture><img src="docs/90s/new.gif" alt="NEW!"></picture> **11/17/2026: beta.130-w98.9.** **Watch Windows 98 live over a serial cable too.** `SC55W /DBG:COM1` (or Settings > **Debug**) sends what the Windows 98 part is doing as the same short text lines as `SC55 /DBG:COM1` in DOS, out of COM1 to a second PC running `DBGLOG.PY`, which now marks every line **DOS** or **W98**: the driver loading, which ports it trapped, DOS boxes starting and stopping and the games run in them, a game taking the Sound Blaster, DMA sound, MPU-401 resets, Windows programs opening the MIDI device, the synth waking and sleeping, MIDI output switches, lost or late events and every error, plus a stats line once a second (levels 1-3 as in DOS; `SC55W /DBG:DUMP` sends the level-3 port capture). The driver (SC55W.VXD) writes the serial port itself, from the kernel and without interrupts, so **the last lines still arrive when Windows hangs**, and it keeps talking after a driver crashes. While the link is on, COM1 belongs to it (Windows programs and DOS boxes cannot open it); a port Windows already uses (serial mouse, modem) is refused with a message. Off = no cost; on, well under 1 % CPU in games. Tested in the Win98 QuickInstall VM (QEMU, COM1 to a socket): DOS-box sound, Media Player MIDI, port claim and refusal, the level-3 capture, a forced hang (the "!" line is the last one) and a forced driver crash (the lines go on).
 
@@ -273,7 +275,7 @@ stop with a CD read error: on a PC with its own CD-ROM driver loaded (like a Win
 first CD drive" and got your empty real drive instead of the mounted image. Now drive M: is the first CD drive and your
 real drive keeps D:. The virtual drive also plays CD music by itself like a real one (play, pause, resume, track time,
 "busy until the track ends"), so games that start or wait for their music don't fail or hang, with or without SBEMU, and
-CUE sheets with PREGAP lines play the right spot. New driver built from source: uCDD 0.9.5-a3 plus our CD-audio part,
+CUE sheets with PREGAP lines play the right spot. New driver built from source: uCDD 0.9.5-a4 plus our CD-audio part,
 and SHSUCDX with a new /P option. No CPU used while nothing reads the disc.
 
 <picture><img src="docs/90s/new.gif" alt="NEW!"></picture> **11/10/2026: beta.81-w98.4.** **Lighter on your CPU.** NUKED SB-EMU for Windows 98
@@ -471,7 +473,7 @@ something breaks please [sign my guestbook](#-sign-my-guestbook-) and tell me!
 <details>
 <summary><b>&gt;&gt; Virtual CD drive and CD music &lt;&lt;</b></summary>
 
-- <picture><img src="docs/90s/ball-red.gif" width="14" alt="o"></picture> Mounts `.ISO`, `.CUE/.BIN` (raw or 2048-byte) and multi-disc games on drive **M:** (uCDD 0.9.5-a3 + SHSUCDX 3.09, both built from source)
+- <picture><img src="docs/90s/ball-red.gif" width="14" alt="o"></picture> Mounts `.ISO`, `.CUE/.BIN` (raw or 2048-byte) and multi-disc games on drive **M:** (uCDD 0.9.5-a4 + SHSUCDX 3.10, both built from source)
 - <picture><img src="docs/90s/ball-blue.gif" width="14" alt="o"></picture> **M: is the first CD drive**, even when a real CD-ROM drive is there too, so games find the disc instead of your empty drive
 - <picture><img src="docs/90s/ball-green.gif" width="14" alt="o"></picture> **The drive plays CD music by itself** like a real one: play, pause, resume, track time, "busy" until the track ends, PREGAP in CUE sheets
 - <picture><img src="docs/90s/ball-gold.gif" width="14" alt="o"></picture> **CD music played through your sound card**, mixed with the game, with the normal `SC55.BAT` / `SC55JEM.BAT` (volume in SETTINGS)
@@ -1285,8 +1287,8 @@ The whole thing is **GPL-2.0-or-later** ([`COPYING`](sc55-pack/COPYING)).
 | HDPMI32i, HDPMI16I | **Japheth (Andreas Grech)** ([HX](https://github.com/Baron-von-Riedesel/HX)); port-trap API and IOPL0 build by **crazii** ([crazii/HX](https://github.com/crazii/HX)); HDPMI16I built from crazii/HX with a two-line patch ([notes](sc55-pack/third_party/hdpmi16/README.TXT)) | freeware, source available |
 | JEMMEX, JEMM386, JLOAD, QPIEMU | **Japheth** ([Jemm](https://github.com/Baron-von-Riedesel/Jemm)) | see `JEMMLIC.TXT` |
 | Write-combining MTRR rules (WCSET, SBEMU /VWC; used as a reference, no code taken) | **LordOfMice** ([MSR/MTRR tools](https://github.com/LordOfMice/Tools)) | - |
-| μCDD 0.9.5-a3 | **[vorvek](https://github.com/vorvek/uCDD)**; built from source with this pack's CD-audio part and SBEMU link ([`third_party/ucdd`](sc55-pack/third_party/ucdd)) | GPL-3.0 |
-| SHSUCDX 3.09 | **Jason Hood** ([shsucd](https://github.com/adoxa/shsucd)), from v1.4b by **John McCoy**; built from source with a new `/P` option ([`third_party/shsucdx`](sc55-pack/third_party/shsucdx)) | zlib-style, see its LICENSE |
+| μCDD 0.9.5-a4 | **[vorvek](https://github.com/vorvek/uCDD)**; built from source with this pack's CD-audio part and SBEMU link ([`third_party/ucdd`](sc55-pack/third_party/ucdd)) | GPL-3.0 |
+| SHSUCDX 3.10 | **Jason Hood** ([shsucd](https://github.com/adoxa/shsucd)), from v1.4b by **John McCoy**; built from source with a new `/P` option ([`third_party/shsucdx`](sc55-pack/third_party/shsucdx)) | zlib-style, see its LICENSE |
 | XCDROM | **Jack R. Ellis** | GPL, source in the zip |
 | [CuteMouse](https://cutemouse.sourceforge.net/) 2.1b4 | **Nagy Daniel**, **Arkady V. Belousov**, 2.1 betas by **Eric Auer**, and contributors | GPL-2.0, source in the zip |
 </details>

@@ -8,7 +8,7 @@
 
 You don't need a period sound card: SBEMU drives the PCI or onboard chip your PC already has, and turns it into the
 Sound Blaster your games expect. It has a driver for every chip below. <img src="https://raw.githubusercontent.com/deon81997/NUKED-SBEMU/main/docs/90s/ok.gif" width="20" alt="*"> = tested and working, <img src="https://raw.githubusercontent.com/deon81997/NUKED-SBEMU/main/docs/90s/lab.gif" width="20" alt="*"> = ported from Linux, works for some people.
-Not sure what's in your PC? Boot DOS and run `C:\SC55\SBEMU.EXE /SCL`: it lists the cards it sees.
+Not sure what's in your PC? Boot DOS and run `C:\SC55\SBEMU.EXE /SCL`: it lists the cards it sees. Two cards of the same kind (two Ensoniq cards, onboard HD Audio plus an HD Audio card) each get their own number since beta.135, so `/SC:n` can pick either.
 **PCI only**: ISA cards are not driven (SBEMU *is* the ISA card for your games).
 
 ## Onboard audio
