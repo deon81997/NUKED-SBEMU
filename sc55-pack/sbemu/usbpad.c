@@ -376,6 +376,7 @@ const char* USBPAD_Trace(void) { return Trace; }
 static void iso_tick(void);              /* USB audio stream (see "USB audio" below) */
 static int  iso_holds(int h);
 static void iso_dev_gone(int di);
+static void iso_detach(void);
 static void iso_hc_reset(int h);
 static void iso_cmd_event(uint32_t ph);
 static int  iso_x_event(int slot, int ep, int cc, uint32_t trb, uint32_t res);
@@ -981,7 +982,7 @@ static void x_events(int h)
         ctl = e[3];
         if ((ctl & 1) != (uint32_t)x->evcyc || guard++ > XEVT_TRBS) break;
         type = (int)TRB_GTYPE(ctl); cc = (int)(e[2] >> 24); slot = (int)(ctl >> 24); ep = (int)((ctl >> 16) & 0x1F);
-        if (type == TT_EV_CMD && e[0] == XCmdPh) { XCmdCC = cc; XCmdSlot = slot; XCmdDone = 1; }
+        if (type == TT_EV_CMD && XCmdIn && e[0] == XCmdPh) { XCmdCC = cc; XCmdSlot = slot; XCmdDone = 1; }   /* only while x_cmd waits: the slot is reused (NOOP beat) */
         else if (type == TT_EV_CMD) iso_cmd_event(e[0]);
         else if (type == TT_EV_XFER)
         {
@@ -1742,7 +1743,8 @@ static void iso_irq_on(int h, int on)
         XHC* x = c->x;
         wr(x->rt + 0x24, on ? 16000 : 0);                       /* IMOD: 4 ms between interrupts at most */
         wr(x->rt + 0x20, on ? 3 : 1);                           /* IMAN: IE, IP acknowledged */
-        wr(x->op + X_USBCMD, on ? (rd(x->op + X_USBCMD) | (1UL << 2)) : (rd(x->op + X_USBCMD) & ~(1UL << 2)));
+        /* INTE, and EWE: an MFINDEX Wrap Event every 2.048 s, so the beat never stops for good (a lost NOOP, a device gone) */
+        wr(x->op + X_USBCMD, on ? (rd(x->op + X_USBCMD) | (1UL << 2) | (1UL << 10)) : (rd(x->op + X_USBCMD) & ~((1UL << 2) | (1UL << 10))));
         break;
     }
     default: break;
@@ -2118,7 +2120,15 @@ static void iso_service(void)
 void USBPAD_IsoService(void)
 {
     if (!Iso.on || Iso.hc < 0) return;
-    if (HC[Iso.hc].type == T_XHCI) x_events(Iso.hc);              /* done TRBs come back as events (and ERDP/EHB lets the next interrupt through) */
+    if (HC[Iso.hc].type == T_XHCI)
+    {
+        int r = Iso.dev;
+        x_events(Iso.hc);                                         /* done TRBs come back as events (and ERDP/EHB lets the next interrupt through) */
+        while (r >= 0 && D[r].parent >= 0) r = D[r].parent;
+        /* unplugged: a gone device's TRBs give no events, so no interrupt would come until the stack's poll noticed
+         * (which runs in that interrupt): the port-change interrupt is the last one, switch to the NOOP beat now */
+        if (Iso.attached && r >= 0 && !(xpsc(Iso.hc, D[r].rootport) & PSC_CCS)) iso_detach();
+    }
     iso_service();
 }
 static void iso_tick(void)                       /* from wait_us (enumeration waits inside the interrupt) */

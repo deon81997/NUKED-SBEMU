@@ -3,3 +3,5 @@ run-*.log
 wav-*.log
 sbdetail-*.txt
 fakemidi-*.log
+gc-*.log
+uatone-old/

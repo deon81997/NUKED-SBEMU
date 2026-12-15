@@ -69,7 +69,7 @@ def main():
         mon(sock, 'device_del ua'); print('unplugged at %.1f' % (time.time() - t0))
         if len(unplug) > 1:
             while time.time() - t0 < unplug[1] and q.poll() is None: time.sleep(0.2)
-            mon(sock, 'device_add usb-audio,audiodev=snd,id=ua,bus=u.0'); print('plugged at %.1f' % (time.time() - t0))
+            mon(sock, 'device_add usb-audio,audiodev=snd,id=ua,bus=u.0' + os.environ.get('UAOPT', '')); print('plugged at %.1f' % (time.time() - t0))
     while time.time() - t0 < secs and q.poll() is None: time.sleep(0.5)
     alive = q.poll() is None
     if alive and '--info' in sys.argv: print(mon(sock, 'info usb').decode(errors='replace')[-600:])
