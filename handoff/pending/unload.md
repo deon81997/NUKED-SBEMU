@@ -70,6 +70,9 @@ Not touched: sbemu/usbpad.c (topic 2) - handoff/pending/unload-usbstop.patch (ag
 on 423c4b7): USBPAD_GiveBack (each controller reset, EHCI CONFIGFLAG + BIOS-owned semaphore back, UHCI LEGSUP back,
 xHCI reset; OHCI reset only) + `#define USBPAD_HAVE_GIVEBACK` in usbpad.h. Untested on real hardware; with it the USB
 keyboard guard in MAIN_UnloadCheck can be relaxed once a BIOS is seen to take its keyboard back.
+QEMU with the patch applied (build not committed): ehci x10 PASS, uhci x10 PASS, uhci x20 PASS; one more uhci x10
+run reset the VM once (round 6: right after the reload, during SBDIAG/DSPCHKP/USBDRV the box rebooted, SeaBIOS
+"Booting from Floppy..."). Not seen again in 30 later uhci rounds - see the round-6 item under open questions.
 
 ## Tests (QEMU 8.2 MS-DOS 7.1 store image, testrig/unload/unload.sh ZIP CASE N)
 
@@ -128,6 +131,12 @@ usbpad.c/.h (topic 2's file) or leave USBPAD_GiveBack out (the #ifdef keeps main
   after its header (CPU in SeaBIOS F000:D32F, real mode). 40 SBDIAG runs without /U did not stall; two later cd x30
   runs (testrig: cdwatch-style, dumps regs + RAM on a 90 s stall) passed. Not reproduced, cause unknown - watch for
   a hang after SBEMU /U + reload on hardware.
+  Second sighting, also at the 6th reload (7 loads counting the warm-up): uhci x10 with unload-usbstop.patch
+  applied, a reset (triple fault?) right after the load, while SBDIAG / DSPCHKP / USBDRV ran (screen: load text,
+  CTMOUSE, then SeaBIOS "Booting from Floppy..."). The next uhci x10 + x20 with the patch passed. Both events fall
+  on the 6th reload: a guess worth checking is something left behind per /U inside HDPMI32I (SBEMU exits with
+  _exit(0) from inside the AMIS call, i.e. nested in a real-mode-to-PM switch); but base x20 (3x), uhci/ehci/sc55/rm
+  x20 never hit it, so it is not every 6th load.
 
 - USB BIOS give-back (unload-usbstop.patch) is best effort and untested on hardware: does the D810 / P5PE-VM BIOS
   take its USB keyboard back after /U (then the USB keyboard refusal can go)? Until then /U refuses with a USB
