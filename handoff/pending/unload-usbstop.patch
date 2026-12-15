@@ -1,0 +1,140 @@
+diff --git a/sc55-pack/sbemu/usbpad.c b/sc55-pack/sbemu/usbpad.c
+index c5688f9..bbf6c02 100644
+--- a/sc55-pack/sbemu/usbpad.c
++++ b/sc55-pack/sbemu/usbpad.c
+@@ -677,6 +677,9 @@ static int hc_fail(int i, const char* what)
+     return 0;
+ }
+ 
++/* SBEMU /U (USBPAD_GiveBack): what the BIOS had before hc_quiesce took a controller - UHCI LEGSUP, EHCI CONFIGFLAG +
++ * whether the BIOS owned it (USBLEGSUP), OHCI InterruptRouting (SMM owned it) */
++static struct { uint8_t saved, bios_owned; uint16_t legsup; uint32_t config; } Bios[MAX_HC];
+ static void ehci_handoff(int i)
+ {
+     HCI* h = &HC[i];
+@@ -686,6 +689,7 @@ static void ehci_handoff(int i)
+         uint32_t cap = PCI_ReadDWord(h->bus, h->dev, h->func, (uint8_t)eecp);
+         if ((cap & 0xFF) == 1)
+         {
++            Bios[i].bios_owned = (PCI_ReadByte(h->bus, h->dev, h->func, (uint8_t)(eecp + 2)) & 1) != 0;
+             PCI_WriteByte(h->bus, h->dev, h->func, (uint8_t)(eecp + 3), 1);
+             for (n = 0; n < 1000 && (PCI_ReadByte(h->bus, h->dev, h->func, (uint8_t)(eecp + 2)) & 1); ++n) wait_us(1000);
+             if (PCI_ReadByte(h->bus, h->dev, h->func, (uint8_t)(eecp + 2)) & 1)
+@@ -708,9 +712,11 @@ static int hc_quiesce(int i)
+ {
+     HCI* h = &HC[i];
+     int n;
++    Bios[i].saved = 1;
+     switch (h->type)
+     {
+     case T_UHCI:
++        Bios[i].legsup = PCI_ReadWord(h->bus, h->dev, h->func, UHCI_LEGSUP);
+         ustep(i, "legacy support off, stop");
+         PCI_WriteWord(h->bus, h->dev, h->func, UHCI_LEGSUP, 0x8F00);   /* legacy off, SMIs off, PIRQ off */
+         PCI_WriteWord(h->bus, h->dev, h->func, 0x04, (uint16_t)(PCI_ReadWord(h->bus, h->dev, h->func, 0x04) | 0x405));
+@@ -722,6 +728,7 @@ static int hc_quiesce(int i)
+         return 1;
+     case T_OHCI:
+         if (ord(i, 0) == 0xFFFFFFFFUL) return hc_fail(i, "register read");
++        Bios[i].bios_owned = (ord(i, O_CONTROL) & OC_IR) != 0;
+         if (ord(i, O_CONTROL) & OC_IR)                        /* the BIOS's SMM code owns it */
+         {
+             ustep(i, "BIOS handoff (OwnershipChange), interrupts off");
+@@ -738,8 +745,9 @@ static int hc_quiesce(int i)
+     case T_EHCI:
+         if (rd(h->mmio) == 0xFFFFFFFFUL) return hc_fail(i, "register read");
+         ustep(i, "BIOS handoff (USBLEGSUP), stop, interrupts off");
+-        ehci_handoff(i);
+         h->op = h->mmio + (rd(h->mmio) & 0xFF);
++        Bios[i].config = erd(i, E_CONFIG);
++        ehci_handoff(i);
+         ewr(i, E_INTR, 0);
+         ewr(i, E_CMD, erd(i, E_CMD) & ~(EC_RS | EC_PSE | EC_ASE));
+         for (n = 0; n < 50 && !(erd(i, E_STS) & ES_HALT); ++n) wait_us(1000);
+@@ -4202,6 +4210,72 @@ void USBPAD_Shutdown(void)
+     pds_dpmi_xms_freemem(&Mem);
+ }
+ 
++/* SBEMU /U, after USBPAD_Shutdown: every controller reset (no schedule left pointing at memory that is given back
++ * now), then given back the way the BIOS had it: EHCI CONFIGFLAG + the OS-owned semaphore released (a BIOS that owned
++ * the controller gets its ownership-change SMI and can take it back), UHCI LEGSUP as it was (keyboard / mouse
++ * emulation traps, SMI, PIRQ). Best effort: whether a BIOS sets its USB keyboard up again without a reboot depends on
++ * the BIOS; OHCI is reset only (the OHCI handback has no defined way back to SMM). */
++void USBPAD_GiveBack(void)
++{
++    int i, n;
++    for (i = HCn - 1; i >= 0; --i)                       /* reverse PCI order: an EHCI before its companions */
++    {
++        HCI* h = &HC[i];
++        if (!Bios[i].saved) continue;
++        switch (h->type)
++        {
++        case T_UHCI:
++            outportw(h->io + U_CMD, 0);
++            for (n = 0; n < 20 && !(inportw(h->io + U_STS) & STS_HALT); ++n) wait_us(1000);
++            outportw(h->io + U_CMD, 2);                  /* HCRESET */
++            for (n = 0; n < 50 && (inportw(h->io + U_CMD) & 2); ++n) wait_us(1000);
++            outportw(h->io + U_INTR, 0);
++            outportw(h->io + U_STS, 0x3F);
++            /* the enables as the BIOS had them; the status bits (8F00h, write 1 to clear) cleared */
++            PCI_WriteWord(h->bus, h->dev, h->func, UHCI_LEGSUP, (uint16_t)((Bios[i].legsup & ~0x8F00) | 0x8F00));
++            break;
++        case T_OHCI:
++            owr(i, O_INTDIS, 0xC000007FUL);
++            owr(i, O_CMDSTS, OS_HCR);
++            for (n = 0; n < 50 && (ord(i, O_CMDSTS) & OS_HCR); ++n) wait_us(1000);
++            break;
++        case T_EHCI:
++        {
++            int eecp = (rd(h->mmio + 8) >> 8) & 0xFF, guard = 0;
++            if (!h->op) h->op = h->mmio + (rd(h->mmio) & 0xFF);
++            ewr(i, E_INTR, 0);
++            ewr(i, E_CMD, erd(i, E_CMD) & ~(EC_RS | EC_PSE | EC_ASE));
++            for (n = 0; n < 50 && !(erd(i, E_STS) & ES_HALT); ++n) wait_us(1000);
++            ewr(i, E_CMD, EC_HCRST);
++            for (n = 0; n < 100 && (erd(i, E_CMD) & EC_HCRST); ++n) wait_us(1000);
++            ewr(i, E_CONFIG, Bios[i].config);
++            while (eecp >= 0x40 && guard++ < 16)
++            {
++                uint32_t cap = PCI_ReadDWord(h->bus, h->dev, h->func, (uint8_t)eecp);
++                if ((cap & 0xFF) == 1 && Bios[i].bios_owned)
++                {
++                    PCI_WriteDWord(h->bus, h->dev, h->func, (uint8_t)(eecp + 4), 0x2000UL);   /* SMI on OS ownership change */
++                    PCI_WriteByte(h->bus, h->dev, h->func, (uint8_t)(eecp + 3), 0);           /* OS lets go */
++                    PCI_WriteByte(h->bus, h->dev, h->func, (uint8_t)(eecp + 2), 1);           /* BIOS owns it */
++                }
++                eecp = (cap >> 8) & 0xFF;
++            }
++            break;
++        }
++        default:
++        {
++            XHC* x = HC[i].x;
++            wr(x->op + X_USBCMD, rd(x->op + X_USBCMD) & ~XC_RUN);
++            for (n = 0; n < 20 && !(rd(x->op + X_USBSTS) & XS_HCH); ++n) wait_us(1000);
++            wr(x->op + X_USBCMD, XC_HCRST);
++            for (n = 0; n < 100 && (rd(x->op + X_USBCMD) & XC_HCRST); ++n) wait_us(1000);
++            break;
++        }
++        }
++        Bios[i].saved = 0;
++    }
++}
++
+ /* USBTEST diagnostics (NEC uPD720101: one report per pipe, then nothing): every IN pipe's state as the
+  * controller sees it. OHCI: ED info / TailP / HeadP (bit 0 halted, bit 1 toggle) and both TDs' dword 0 (CC in
+  * bits 28-31: F = not done yet, 0 = done). */
+diff --git a/sc55-pack/sbemu/usbpad.h b/sc55-pack/sbemu/usbpad.h
+index 1f0c729..45009fa 100644
+--- a/sc55-pack/sbemu/usbpad.h
++++ b/sc55-pack/sbemu/usbpad.h
+@@ -87,6 +87,9 @@ void USBPAD_SetLeds(int leds);     /* keyboard LEDs: bit 0 num, 1 caps, 2 scroll
+ void USBPAD_Poll(void);
+ void USBPAD_PollLight(void);       /* only collects reports: safe inside a game's port read */
+ void USBPAD_Shutdown(void);
++/* SBEMU /U, after USBPAD_Shutdown: controllers reset and given back to the BIOS as it had them (best effort) */
++#define USBPAD_HAVE_GIVEBACK 1
++void USBPAD_GiveBack(void);
+ const USBPAD_State* USBPAD_Get(void);       /* pad 1 */
+ const USBPAD_State* USBPAD_GetPad(int n);   /* 0 = pad 1, 1 = pad 2 */
+ int  USBPAD_Have(void);            /* USBPAD_HAVE_* of what is connected now */
