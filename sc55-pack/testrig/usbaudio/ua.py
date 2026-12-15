@@ -72,6 +72,7 @@ def main():
             mon(sock, 'device_add usb-audio,audiodev=snd,id=ua,bus=u.0' + os.environ.get('UAOPT', '')); print('plugged at %.1f' % (time.time() - t0))
     while time.time() - t0 < secs and q.poll() is None: time.sleep(0.5)
     alive = q.poll() is None
+    if alive and os.environ.get('UASHOT'): mon(sock, 'screendump ' + os.environ['UASHOT']); time.sleep(1)   # PPM of the screen
     if alive and '--info' in sys.argv: print(mon(sock, 'info usb').decode(errors='replace')[-600:])
     if alive:
         mon(sock, 'quit')                       # QEMU writes the WAV header sizes on a clean quit

@@ -26,6 +26,7 @@ int main(int argc, char** argv)
     char* ring;
     double ph = 0;
     USBAUD_Stats s;
+    uint64_t tirq = 0, tpoll = 0; uint32_t nirq = 0, npoll = 0;
     while (ticks() == t) ;
     t = ticks(); c0 = tsc();
     while (ticks() - t < 4) ;
@@ -55,14 +56,21 @@ int main(int argc, char** argv)
             space -= 4;
         }
         lastput = put;
-        USBAUD_Irq();
-        USBAUD_Service();
+        {   /* cost per call (TSC; with QEMU -icount = instruction time) */
+            uint64_t a = tsc(), b;
+            int mine = USBAUD_Irq();
+            b = tsc();
+            if (mine) { tirq += b - a; ++nirq; }
+            a = tsc(); USBPAD_Poll(); tpoll += tsc() - a; ++npoll;
+        }
     }
     USBAUD_GetStats(&s);
     printf("rate %d sync %d fb %d attached %d frames %lu under %lu late %lu errors %lu resyncs %lu irqs %lu fbok %lu fbbad %lu gaps %lu gapmax %lu q16 %lu\n",
         s.rate, s.sync, s.feedback, s.attached, (unsigned long)s.frames, (unsigned long)s.under, (unsigned long)s.late, (unsigned long)s.errors,
         (unsigned long)s.resyncs, (unsigned long)s.irqs, (unsigned long)s.fbok, (unsigned long)s.fbbad, (unsigned long)s.gaps,
         (unsigned long)s.gapmax, (unsigned long)s.q16);
+    printf("cost: interrupt+refill %lu ns x %lu, full USBPAD_Poll %lu ns x %lu\n", (unsigned long)(nirq ? tirq * 1000000000ULL / cps / nirq : 0), (unsigned long)nirq,
+        (unsigned long)(npoll ? tpoll * 1000000000ULL / cps / npoll : 0), (unsigned long)npoll);
     USBAUD_Close();
     printf("--- trace\n%s\n", USBPAD_Trace());
     return 0;
