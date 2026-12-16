@@ -28,11 +28,12 @@ in plain DOS, a menu (in 3D if you like) and a MIDI player.
 
 > <img src="https://raw.githubusercontent.com/deon81997/NUKED-SBEMU/main/docs/90s/new.gif" alt="*"> **Looking for an AWE32 / AWE64?** That lives in its own edition, [NUKED-SBEMU-AWE](https://github.com/deon81997/NUKED-SBEMU-AWE): the same pack plus an emulated EMU8000 at 620h.
 
-## Newest version: beta.135-w98.1
+## Newest version: beta.136
 
-<a href="https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.135-w98.1-usb"><img src="https://raw.githubusercontent.com/deon81997/NUKED-SBEMU/main/docs/90s/btn-download.gif" alt="Download"></a> **[NUKED-SB-EMU-1.0.0-beta.135-w98.1-usb.zip](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.135-w98.1-usb)** holds the DOS pack and the Windows 98 part. Every change is listed in the [[Changelog]].
+<a href="https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.136-usb"><img src="https://raw.githubusercontent.com/deon81997/NUKED-SBEMU/main/docs/90s/btn-download.gif" alt="Download"></a> **[NUKED-SB-EMU-1.0.0-beta.136-usb.zip](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.136-usb)** holds the DOS pack and the Windows 98 part. Every change is listed in the [[Changelog]].
 
-`beta.135-w98.1` is DOS **beta.135** plus its OPL3 fix in the Windows 98 part. beta.135 lets you pick between two sound cards of the same kind (`SBEMU /SCL` lists both, `/SC:N` picks one), reports
+`beta.136` brings **cleaner sound effects** (low-rate effects filtered like a real Sound Blaster), SB16 sound in every
+sample format and less distortion on Intel AC'97 laptops like the D810; its Windows 98 part is beta.135-w98.1's (the OPL3 fix). beta.135 lets you pick between two sound cards of the same kind (`SBEMU /SCL` lists both, `/SC:N` picks one), reports
 switch errors correctly, and brings upstream fixes: the Nuked OPL3 left/right latch fix, uCDD 0.9.5-a4 and SHSUCDX 3.10.
 beta.134-w98.1 fixed loud static in Descent in a Windows 98 DOS box. Before that,
 beta.134 brought Munt 2.8.6 (the MT-32 / CM-32L needs less CPU), and beta.131 to beta.133 the Audigy speakers and S/PDIF

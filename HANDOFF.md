@@ -1,3 +1,24 @@
+## beta.136 (2026-12-16, AWE session): low-rate SFX low-pass, SB16 sample formats, ICH PCM gain (RELEASED)
+- Port of NUKED-SBEMU-AWE beta.135-awe.3 (AWE commits 11b784a + 2edec9f; its root HANDOFF has the measurements). User:
+  Descent SFX distorted (sound test + in game), D810 distortion. DOS only; Windows 98 part = beta.135-w98.1 files.
+- SBEMU's linear resampler (mixer_speed_lq, no anti-image filter) left low-rate SFX images at -21..-27 dB at 8-16 kHz
+  (Descent 11025 Hz 8-bit stereo; 86Box real SB16 -84 dB). sbemu/sblpf.h + sblpf_tab.h (testrig/sblpf/mktab.py,
+  elliptic 6th order, cutoff 0.43 x game rate, Q24) after the resample when game rate < 0.9 x card rate, written at
+  half level (main.c MAIN_SBHalf skips the mixer's own SFX halving). /VSBLPF (default 1). Descent 8-16 kHz -25 ->
+  -66 dB; host lpftest -65..-83 dB, passband -0.25 dB. 86Box PII-450 Duke 11 kHz: SBEMU 11 -> 13 % (switch).
+- SB16 Bx/Cx: width from the command (Bx 16 / Cx 8), mode bit 4 = signed only (was taken as 16-bit: s8 and u16 played
+  as noise); main.c flips the sign bit for s8/u16; B4h counts as auto-init. testrig/sbmodes (SBMODES.EXE + run.sh +
+  check.py) PASS on ES1370 (old: 2 of 4 tones lost). Win98 VxD sbcore.c was already right.
+- ICH AC'97: AU_setmixer_outs(100) put PCM at +12 dB (reg 0) before master; INTELICH_writeMIXER caps it at /ICHPCM dB
+  (default 0) and takes the same off master (read-back shadow). QEMU AC97: master 0505 pcm 0808 (old 0d0d 0000);
+  /ICHPCM:12 = old exactly. Headphones up to 12 dB quieter. Other AC97 drivers unchanged.
+- makefile SBDBG=1 = DMA-chunk debug ring in main.c (off by default).
+- Tests: DOS make clean (no warning from the changed files); sbmodes PASS; AC97 registers as above; cards.sh 2x ES1370
+  + AC97 /SCL 3 cards, /SC:3, /SC:9 quits. (testrig/rufus freedos files are not in a fresh clone: ran the rigs from
+  the AWE checkout with this EXE.) Not re-run here: 86Box CPU (same code as awe.3), gamecap (MIDI path untouched).
+- Zip = beta.135-w98.1 zip + rezip.py. Number note: the planned merge of round features-2026-12-14 (unload,
+  usb-audio) takes the next free number (beta.137). Next: HWTEST top item.
+
 ## beta.135-w98.1 (2026-12-14, Win98 session): Nuked-OPL3 267ec68 in SC55W (RELEASED, tag v1.0.0-beta.135-w98.1-usb)
 - SC55W.EXE / SC55WM.EXE / SC55W2.EXE rebuilt with win98/third_party/opl3.c = upstream 267ec68 (round
   upstream-2026-12-14 opl3-latch; the only Win98 source change since beta.134: git diff v1.0.0-beta.134-usb HEAD --

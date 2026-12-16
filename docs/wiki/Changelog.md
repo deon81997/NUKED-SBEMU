@@ -12,6 +12,7 @@ Newest first. Each version links to its GitHub release (zip + notes); the full s
 
 | Release | Date | What's new |
 |---|---|---|
+| [beta.136](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.136-usb) | 2026-12-16 | Low-rate sound effects (Descent, Duke 3D) low-passed like a real Sound Blaster instead of harsh mirror images (`/VSBLPF`); SB16 signed 8-bit / unsigned 16-bit sound plays right; Intel AC'97 PCM gain 0 dB instead of +12 dB (`/ICHPCM`). Windows 98 part = beta.135-w98.1. |
 | [beta.135-w98.1](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.135-w98.1-usb) | 2026-12-14 | Windows 98 part: SC55W gets the Nuked OPL3 left/right latch fix too (same as DOS beta.135). |
 | [beta.135](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.135-usb) | 2026-12-14 | Two cards of the same kind can be picked with `/SC:N` (`/SCL` lists both); switch errors reported right; Nuked OPL3 left/right latch fix from upstream (DOS); uCDD 0.9.5-a4 + SHSUCDX 3.10. Windows 98 part = beta.134-w98.1. |
 | [beta.134-w98.1](https://github.com/deon81997/NUKED-SBEMU/releases/tag/v1.0.0-beta.134-w98.1-usb) | 2026-11-29 | No more loud static in Descent in a Windows 98 DOS box (SC55W.VXD reloads the DMA buffer like a real 8237). |
